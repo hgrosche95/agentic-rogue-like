@@ -137,6 +137,9 @@ class EnemyIntentType(StrEnum):
     COLLECT = "collect"  # a light hit; the program's last line is thrown away unrun
     RACE = "race"  # a light hit; the program's first two lines swap places
     LEAK = "leak"  # a light hit; the program's first line stays locked next turn
+    # the final boss only, never in program mode: replays the action card the
+    # player played last in the turn before (MirrorCopy) - not a MoveKind
+    MIRROR = "mirror"
 
 
 # Intents that hit the player - everything else deals no damage.
@@ -154,6 +157,9 @@ ATTACKING_INTENTS = frozenset(
         EnemyIntentType.COLLECT,
         EnemyIntentType.RACE,
         EnemyIntentType.LEAK,
+        # whether a MIRROR hits depends on the card it copies (mirror_hits);
+        # in here, a mirrored block or heal still counts as worth bracing for
+        EnemyIntentType.MIRROR,
     }
 )
 
@@ -220,6 +226,17 @@ TRAP_COST = 3
 # How often a boss refactors a program, against its other moves' weights
 # (attack 4, barrage 2, charge 2, brace 3).
 BOSS_REFACTOR_WEIGHT = 2
+
+# The final boss mirrors the player (MIRROR): the action card they played
+# last in a turn is announced to come back at them next turn - an attack
+# card hits with the damage it did, a block card shields the boss, a heal
+# heals it, anything else is a plain attack. Never twice running, at most
+# every MIRROR_EVERY turns, never against a program.
+MIRROR_WEIGHT = 2
+MIRROR_EVERY = 3
+# The mirrored hit's damage in percent of the copied card's - tuned with
+# balance-sim (the final boss's win rate within 3 points of before).
+MIRROR_DAMAGE_PERCENT = 100
 
 # What program mode queues: the cards that act on the fight, and the control
 # flow steering them. Card flow (draw, free plays, ...) still resolves on the
@@ -295,6 +312,16 @@ def offer_combo(best: Combo | None, combo: Combo | None) -> Combo | None:
 LOW_HP_PERCENT = 30
 BIG_HIT_TAKEN = 12
 BIG_HIT_DEALT = 15
+
+
+class MirrorCopy(BaseModel):
+    """An action card as the final boss would replay it (MIRROR): what it
+    did when the player played it, per hit for an attack."""
+
+    name: str
+    kind: str  # "attack", "block", "heal" or "other"
+    amount: int = 0
+    hits: int = 1
 
 
 class CombatVoice(BaseModel):
@@ -385,6 +412,13 @@ class CombatState(BaseModel):
     omega_style: PlayStyle | None = None
     omega_law: Law | None = None
     trap_cost: int = 0
+    # The final boss mirrors the player (MIRROR, set by omega.adapt_omega):
+    # the last action card played this turn, the copy an announced MIRROR
+    # replays, and the turn the last MIRROR ran on.
+    mirror: bool = False
+    last_action: MirrorCopy | None = None
+    mirror_copy: MirrorCopy | None = None
+    last_mirror_turn: int | None = None
     tally: FightTally = Field(default_factory=FightTally)
     # None: the AGI says nothing this fight (balance-sim, old saves).
     voice: CombatVoice | None = None
@@ -524,7 +558,10 @@ def _move_power(state: CombatState, kind: MoveKind) -> int:
 
 
 def move_name(state: CombatState) -> str | None:
-    """The current move's own name, if its move set gave it one."""
+    """The current move's own name, if its move set gave it one - for a
+    MIRROR the name of the card it replays."""
+    if state.enemy_intent is EnemyIntentType.MIRROR and state.mirror_copy is not None:
+        return state.mirror_copy.name
     move = current_move(state)
     return None if move is None else move.name
 
@@ -536,6 +573,8 @@ def enemy_block_gain(state: CombatState) -> int:
         return round(base * _move_power(state, MoveKind.DEFEND) / 100)
     if state.enemy_intent is EnemyIntentType.CHARGE:
         return round(base * CHARGE_BLOCK_FACTOR)
+    if mirror_kind(state) == "block":
+        return mirror_amount(state)
     return 0
 
 
@@ -561,6 +600,22 @@ def intent_hits(state: CombatState) -> list[tuple[int, int]]:
     if intent in _LIGHT_HIT_KINDS:
         hit = round(base * _move_power(state, _LIGHT_HIT_KINDS[intent]) / 100)
         return [(hit + 1, hit + 6)]
+    if intent is EnemyIntentType.MIRROR:
+        return mirror_hits(state)
+    return []
+
+
+def mirror_hits(state: CombatState) -> list[tuple[int, int]]:
+    """A MIRROR's hits: a copied attack card's own damage, exactly, once per
+    hit (MIRROR_DAMAGE_PERCENT of it); a copy of anything but a block or a
+    heal is a plain attack; a mirrored block or heal doesn't hit."""
+    copy = state.mirror_copy
+    if copy is None or copy.kind == "other":
+        hit = round(enemy_attack(state) * _move_power(state, MoveKind.ATTACK) / 100)
+        return [(hit + 1, hit + 6)]
+    if copy.kind == "attack":
+        hit = round(copy.amount * MIRROR_DAMAGE_PERCENT / 100)
+        return [(hit, hit)] * copy.hits
     return []
 
 
@@ -703,6 +758,8 @@ def _roll_boss_intent(state: CombatState, rng: random.Random) -> EnemyIntentType
         del weights[EnemyIntentType.CHARGE]
     if state.program_mode and previous is not EnemyIntentType.REFACTOR:
         weights[EnemyIntentType.REFACTOR] = BOSS_REFACTOR_WEIGHT
+    if _can_mirror(state, previous):
+        weights[EnemyIntentType.MIRROR] = MIRROR_WEIGHT
     if state.omega_style is not None and state.phase >= 2:
         # OMEGA allocates more of itself to the player's style
         for intent, weight in OMEGA_COUNTER_WEIGHTS[state.omega_style].items():
@@ -711,7 +768,24 @@ def _roll_boss_intent(state: CombatState, rng: random.Random) -> EnemyIntentType
             if intent in (EnemyIntentType.COLLECT, EnemyIntentType.RACE) and not state.program_mode:
                 continue
             weights[intent] = max(weights.get(intent, 0), weight)
-    return rng.choices(list(weights), weights=list(weights.values()))[0]
+    intent = rng.choices(list(weights), weights=list(weights.values()))[0]
+    if intent is EnemyIntentType.MIRROR:
+        # what it replays is fixed now, so the announcement can name it
+        state.mirror_copy = state.last_action
+        state.last_mirror_turn = state.turn + 1
+    return intent
+
+
+def _can_mirror(state: CombatState, previous: EnemyIntentType) -> bool:
+    """Whether the next turn may be a MIRROR (see MIRROR_WEIGHT): the final
+    boss, outside program mode, with an action card played this turn to copy,
+    not straight after a MIRROR and at most every MIRROR_EVERY turns."""
+    if not state.mirror or state.program_mode or state.last_action is None:
+        return False
+    if previous is EnemyIntentType.MIRROR:
+        return False
+    last = state.last_mirror_turn
+    return last is None or state.turn + 1 - last >= MIRROR_EVERY
 
 
 def _roll_next_intent(state: CombatState, rng: random.Random) -> None:
@@ -914,11 +988,48 @@ def play_card(
 
     What the play makes the AGI say is queued on the voice (voice_lines)."""
     hp_before, dealt_before = player.hp, state.tally.damage_dealt
+    copy = _mirror_copy(state, hand_index, player)
     line = _play_card(state, hand_index, slot_index, player, rng, banish)
+    if copy is not None:
+        state.last_action = copy
     if state.tally.damage_dealt - dealt_before >= BIG_HIT_DEALT:
         say(state, VoiceTrigger.BIG_HIT_DEALT)
     _check_low_hp(state, player, hp_before)
     return line
+
+
+def _mirror_copy(state: CombatState, hand_index: int, player: PlayerState) -> MirrorCopy | None:
+    """The card about to be played as the final boss would mirror it - None
+    for a fight without the mirror, a permanent, a Glitch or a bad index.
+    Read before the play, so an attack keeps the damage it is about to do."""
+    if not state.mirror or state.program_mode or not 0 <= hand_index < len(state.hand):
+        return None
+    card = state.hand[hand_index]
+    if card.type in PERMANENT_CARD_TYPES or card.type is CardType.GLITCH:
+        return None
+    if card.type is CardType.ATTACK:
+        return MirrorCopy(
+            name=card.name, kind="attack", amount=attack_damage(state, card, player), hits=card.hits
+        )
+    if card.type is CardType.BLOCK:
+        return MirrorCopy(name=card.name, kind="block", amount=block_amount(state, card))
+    if card.type is CardType.HEAL:
+        return MirrorCopy(name=card.name, kind="heal", amount=card.value)
+    return MirrorCopy(name=card.name, kind="other")
+
+
+def mirror_kind(state: CombatState) -> str | None:
+    """What the announced MIRROR does - None for any other intent."""
+    if state.enemy_intent is not EnemyIntentType.MIRROR or state.mirror_copy is None:
+        return None
+    return state.mirror_copy.kind
+
+
+def mirror_amount(state: CombatState) -> int:
+    """The block or HP a mirrored block or heal card gives the boss (0 else)."""
+    if mirror_kind(state) in ("block", "heal"):
+        return state.mirror_copy.amount
+    return 0
 
 
 def _play_card(
@@ -2071,6 +2182,7 @@ def _end_turn(
         log.append(f"Your permanents hold {kept} block over.")
     _roll_next_intent(state, rng)
     state.turn += 1
+    state.last_action = None
     state.plays_this_turn = 0
     state.fresh_permanents = []
     state.recycled_this_turn = 0
@@ -2196,6 +2308,29 @@ _SPECIAL_MOVE_NAMES = {
 }
 
 
+def _mirror_move(state: CombatState, player: PlayerState, rng: random.Random) -> list[str]:
+    """The final boss replays the player's card (MIRROR, see mirror_hits)."""
+    name = state.enemy.name
+    copy = state.mirror_copy
+    card = copy.name if copy is not None else "move"
+    kind = mirror_kind(state)
+    if kind == "block":
+        state.enemy_block += copy.amount
+        return [f"{name} mirrors your {card}, gaining {copy.amount} block."]
+    if kind == "heal":
+        healed = min(copy.amount, state.enemy.hp - state.enemy_hp)
+        state.enemy_hp += healed
+        return [f"{name} mirrors your {card}, healing {healed} integrity."]
+    hits = [rng.randint(low, high) for low, high in mirror_hits(state)]
+    taken = _damage_taken(hits, _usable_block(state, state.player_block), player_armor(state))
+    _hurt(state, player, taken, card)
+    rolled = " + ".join(str(h) for h in hits)
+    return [
+        f"{name} mirrors your {card} ({rolled}). You take {taken} damage. "
+        f"You are at {player.hp} integrity."
+    ]
+
+
 def _special_move(state: CombatState, player: PlayerState, rng: random.Random) -> list[str]:
     """Resolve everything but a plain attack or brace."""
     name = state.enemy.name
@@ -2206,6 +2341,8 @@ def _special_move(state: CombatState, player: PlayerState, rng: random.Random) -
         gained = enemy_block_gain(state)
         state.enemy_block += gained
         return [f"{name} {uses}charges up, gaining {gained} block - an overload is coming!"]
+    if intent is EnemyIntentType.MIRROR:
+        return _mirror_move(state, player, rng)
 
     log: list[str] = []
     if intent is EnemyIntentType.PURGE:

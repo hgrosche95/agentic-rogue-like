@@ -8,7 +8,7 @@ import {
   type ReactNode,
   type Ref,
 } from "react";
-import { ATTACKING_INTENTS, type CardType, type EnemyIntentType } from "../api";
+import { intentAttacks, type CardType, type EnemyIntentType, type MirrorKind } from "../api";
 import { sfx } from "../audio";
 import type { HackerCommand } from "../hackerCommands";
 import type { HpExchange } from "../hooks/useHpExchange";
@@ -48,6 +48,8 @@ export interface ArenaEnemy {
   intentMax: number;
   intentHits: number;
   intentName: string | null;
+  // a mirror's card: what it does (see describeIntent)
+  mirrorKind?: MirrorKind | null;
   // the run's final boss (hand-drawn), and the boss phase it is in
   finalBoss?: boolean;
   phase?: number;
@@ -128,6 +130,14 @@ export function IntentIcon({ intent }: { intent: EnemyIntentType }) {
         </>
       )}
       {intent === "corrupt" && <path d="M2.5 6h4l2 4h3l2-4h4M2.5 14h4l2-4M11.5 10l2 4h4" />}
+      {intent === "mirror" && (
+        // two halves of a face, mirrored on a line
+        <>
+          <path d="M10 2.5v15" />
+          <path className="fill" d="M8 5 3.5 10 8 15Z" />
+          <path d="M12 5 16.5 10 12 15Z" />
+        </>
+      )}
       {intent === "refactor" && (
         // two arrows turning back on each other
         <path d="M3 7h12l-3-3M17 13H5l3 3" />
@@ -179,8 +189,9 @@ function IntentMarker({ enemy }: { enemy: ArenaEnemy }) {
     enemy.intentMax,
     enemy.intentHits,
     enemy.intentName,
+    enemy.mirrorKind,
   );
-  const kind = ATTACKING_INTENTS.includes(enemy.intent) ? "is-hit" : "is-guard";
+  const kind = intentAttacks(enemy.intent, enemy.intentHits) ? "is-hit" : "is-guard";
   return (
     <div
       className={`arena-intent ${kind} is-${enemy.intent}`}

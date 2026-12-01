@@ -63,6 +63,8 @@ def adapt_omega(state: CombatState, deck: list[Card], style: PlayStyle | None = 
     moves from phase 2, its law from phase 3) and the toll on the AGI's own
     card. `style` overrides the deck's (the simulator)."""
     style = style or play_style(deck)
+    # it mirrors the player's own cards back at them (combat.MIRROR)
+    state.mirror = True
     if style is not None:
         state.omega_style = style
         state.omega_law = LAW_FOR_STYLE[style]

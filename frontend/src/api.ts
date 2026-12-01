@@ -209,7 +209,14 @@ export type EnemyIntentType =
   // program mode: the first two lines to run swap places
   | "race"
   // program mode: the first line to run stays locked next turn
-  | "leak";
+  | "leak"
+  // the final boss: replays the action card you played last turn
+  | "mirror";
+
+// What a mirrored card does (combat.MirrorCopy): an attack card hits with its
+// own damage, a block card shields the boss, a heal heals it, "other" is a
+// plain attack.
+export type MirrorKind = "attack" | "block" | "heal" | "other";
 
 // How the player plays, read from their chosen cards - see style.py.
 export type PlayStyle = "permanents" | "graveyard" | "one_shot" | "aggro" | "turtle" | "malware" | "program";
@@ -232,6 +239,12 @@ export const ATTACKING_INTENTS: EnemyIntentType[] = [
   "race",
   "leak",
 ];
+
+// Whether the enemy's next move hits the player - a mirror only when the card
+// it replays does (a mirrored block or heal has no hits).
+export function intentAttacks(intent: EnemyIntentType, hits: number): boolean {
+  return intent === "mirror" ? hits > 0 : ATTACKING_INTENTS.includes(intent);
+}
 
 export interface PendingCombatView {
   enemy_name: string;
@@ -258,6 +271,8 @@ export interface PendingCombatView {
   // the move's own name if its move set gave it one, else null
   enemy_intent_name: string | null;
   enemy_intent_value: number;
+  // a mirror's card: what it does (its name is enemy_intent_name), else null
+  enemy_mirror_kind?: MirrorKind | null;
   // one hit's range and the number of hits, and what of all of them gets
   // through block and armor if the turn ended now (both 0 while the enemy
   // isn't attacking). For block-raising intents min = max = the block and

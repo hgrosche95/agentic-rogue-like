@@ -54,6 +54,8 @@ from .combat import (
     interrupt_after,
     is_enraged,
     max_hand_size,
+    mirror_amount,
+    mirror_kind,
     move_name,
     move_queued,
     omega_toll,
@@ -240,6 +242,10 @@ class PendingCombatView(BaseModel):
     # else null - the UI then calls it by its kind.
     enemy_intent_name: str | None
     enemy_intent_value: int
+    # The final boss's MIRROR: what the card it replays (named in
+    # enemy_intent_name) does - "attack", "block", "heal" or "other" (a
+    # plain attack) - else None.
+    enemy_mirror_kind: str | None = None
     # Program mode: an interrupt lets this many queued lines run, else null.
     enemy_interrupt_after: int | None
     # The range of one hit of the telegraphed attack (the roll on top of
@@ -713,12 +719,13 @@ def _run_view(run_id: str, session: RunSession) -> RunView:
     if session.combat is not None:
         combat = session.combat
         hits = intent_hits(combat)
+        mirrored = mirror_kind(combat)
         if hits:
             hit_min, hit_max = hits[0]
-            # The hit before its roll.
-            intent_value = hit_min - 1
+            # The hit before its roll - a mirrored attack card has none.
+            intent_value = hit_min if mirrored == "attack" else hit_min - 1
         else:
-            hit_min = hit_max = intent_value = enemy_block_gain(combat)
+            hit_min = hit_max = intent_value = enemy_block_gain(combat) or mirror_amount(combat)
         # Program mode: the incoming hit lands after the program has run -
         # through the block it raises, or not at all if it kills.
         preview = program_preview(combat, run.player) if combat.program_mode else None
@@ -746,6 +753,7 @@ def _run_view(run_id: str, session: RunSession) -> RunView:
             enemy_intent_name=move_name(combat),
             enemy_interrupt_after=interrupt_after(combat),
             enemy_intent_value=intent_value,
+            enemy_mirror_kind=mirrored,
             enemy_intent_min=hit_min,
             enemy_intent_max=hit_max,
             enemy_intent_hits=len(hits),

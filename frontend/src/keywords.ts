@@ -184,6 +184,12 @@ export const KEYWORDS: Keyword[] = [
     text: "Enemy move: only your first lines run this turn - the cut ones go to the Graveyard unused. Put what matters first.",
   },
   {
+    id: "mirror",
+    term: "Mirror",
+    pattern: /\bmirror(?:s|ed)?\b/,
+    text: "Final boss move: replays the action card you played last turn - an attack hits you with its damage, a block shields it, a heal heals it.",
+  },
+  {
     id: "refactor",
     term: "Refactor",
     pattern: /\brefactor(?:s|ed)?\b/,
