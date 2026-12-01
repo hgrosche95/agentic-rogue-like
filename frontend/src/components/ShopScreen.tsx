@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
-import type { Card, ShopView } from "../api";
+import { MAX_SCRIPTS, type Card, type ShopView } from "../api";
 import { sfx } from "../audio";
+import { ScriptIcon } from "./ScriptSlots";
 import { pickClass, useOverlayPick } from "../overlayStage";
 import { flyInto } from "../cardFlight";
 import { ArtifactIcon } from "./ArtifactIcon";
@@ -51,24 +52,30 @@ export function ShopScreen({
   shop,
   gold,
   deck,
+  carried,
   disabled,
   onBuyCard,
   onBuyArtifact,
+  onBuyScript,
   onRemoveCard,
   onLeave,
 }: {
   shop: ShopView;
   gold: number;
   deck: Card[];
+  // how many scripts the player already carries - a full bag buys none
+  carried: number;
   disabled: boolean;
   onBuyCard: (index: number) => void;
   onBuyArtifact: (index: number) => void;
+  onBuyScript: (index: number) => void;
   onRemoveCard: (deckIndex: number) => void;
   onLeave: () => void;
 }) {
   const [purging, setPurging] = useState(false);
   const { picked, pick } = useOverlayPick();
   const deckTooSmall = deck.length <= shop.min_deck_size;
+  const scriptsFull = carried >= MAX_SCRIPTS;
   const canPurge = !shop.removal_used && gold >= shop.removal_price && !deckTooSmall;
   const purgeNote = shop.removal_used
     ? "Done - one deletion per black market."
@@ -153,6 +160,44 @@ export function ShopScreen({
           );
         })}
       </div>
+
+      {(shop.scripts?.length ?? 0) > 0 && (
+        <>
+          <h3 className="shop-section">Scripts</h3>
+          <p className="shop-scripts-note">
+            One use in a fight, on your turn - no slot, no tokens. You carry {MAX_SCRIPTS} at most
+            {scriptsFull ? " - your bag is full." : "."}
+          </p>
+          <div className="shop-scripts">
+            {shop.scripts?.map((script, index) => {
+              const affordable = gold >= script.price && !scriptsFull;
+              return (
+                <div key={`${script.name}-${index}`} className="shop-item">
+                  <button
+                    className={`shop-script type-${script.kind}${script.sold ? " is-sold" : ""}${affordable ? "" : " is-unaffordable"}`}
+                    disabled={disabled || script.sold}
+                    aria-disabled={!affordable}
+                    aria-label={`Buy ${script.name} for ${script.price} credits${affordable ? "" : scriptsFull ? " - your bag is full" : " - not enough credits"}`}
+                    onMouseEnter={() => sfx.play("hover")}
+                    onClick={(event) => {
+                      if (!affordable) return shake(event.currentTarget);
+                      sfx.play("reward_pick");
+                      onBuyScript(index);
+                    }}
+                  >
+                    <span className="shop-script-icon">
+                      <ScriptIcon kind={script.kind} size={28} />
+                    </span>
+                    <span className="shop-script-name">{script.name}</span>
+                    <span className="shop-script-description">{script.description}</span>
+                  </button>
+                  <PriceTag price={script.price} sold={script.sold} affordable={affordable} />
+                </div>
+              );
+            })}
+          </div>
+        </>
+      )}
 
       <h3 className="shop-section">Delete a card</h3>
       <div className="shop-purge">
