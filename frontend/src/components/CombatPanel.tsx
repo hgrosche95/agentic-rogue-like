@@ -28,6 +28,7 @@ import { tempoMs } from "../tempo";
 import { RIFT_WAIT_MS } from "../pixel/scene";
 import { CardFace, type Readout } from "./CardFace";
 import { CombatHelp, HelpButton } from "./CombatHelp";
+import { ChallengeShield } from "./ChallengeShield";
 import { CombatArena, IntentIcon, type ArenaHandle } from "./CombatArena";
 import { HeroPortrait } from "./HeroPortrait";
 import { BossIntro, TurnBanner } from "./CombatBanners";
@@ -1147,6 +1148,7 @@ export function CombatPanel({
               {!enemySlain && <StatusBadges statuses={combat.enemy_status} />}
               {enemySlain && <span className="intent-badge is-defeated">Defeated</span>}
             </div>
+            {combat.challenge && <ChallengeShield challenge={combat.challenge} />}
           </div>
         </div>
       </div>

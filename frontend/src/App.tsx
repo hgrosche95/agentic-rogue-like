@@ -14,6 +14,7 @@ import "./table.css";
 import "./cardread.css";
 import "./alive.css";
 import "./nemesis.css";
+import "./challenge.css";
 import "./scripts.css";
 import "./phone.css";
 import {
@@ -46,6 +47,7 @@ import {
   RunLostError,
   type Character,
   type CharacterView,
+  type ChallengeView,
   type PendingCombatView,
   type RunView,
 } from "./api";
@@ -310,7 +312,7 @@ function App() {
       }
       setSlainCombat(
         fight && !next.pending_combat && next.player.hp > 0
-          ? { ...fight, enemy_hp: 0, enemy_block: 0 }
+          ? { ...fight, enemy_hp: 0, enemy_block: 0, challenge: settledChallenge(fight, next) }
           : null,
       );
       setRun(next);
@@ -732,4 +734,15 @@ export default App;
 // One fight of one run: the run and the room it is fought in.
 function fightKey(run: RunView): string {
   return `${run.run_id}:${run.current_node.id}`;
+}
+
+// The server settles the fight's AGI test as the fight closes, in the same
+// answer that has no fight left in it - so the test the won fight keeps
+// showing takes its outcome from the log line that answer added.
+function settledChallenge(fight: PendingCombatView, next: RunView): ChallengeView | null {
+  const challenge = fight.challenge ?? null;
+  if (!challenge) return null;
+  const line = next.history.findLast((entry) => entry.startsWith("AGI test passed") || entry.startsWith("AGI test failed"));
+  if (!line) return challenge;
+  return { ...challenge, status: line.startsWith("AGI test passed") ? "met" : "failed" };
 }

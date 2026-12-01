@@ -20,7 +20,17 @@ from .agent.voice import VoiceTrigger, fallback_voice, pick_line
 from .artifacts import gain_artifact, heal, roll_artifact_offer, total
 from .cards import can_upgrade, reward_card, roll_card_reward, upgrade_card
 from .characters import CHARACTERS, artifact_pool, reward_pool
-from .combat import CombatState, CombatVoice, FightTally, auto_resolve_combat, voice_lines
+from .combat import (
+    CHALLENGE_TEXT,
+    Challenge,
+    CombatState,
+    CombatVoice,
+    FightTally,
+    auto_resolve_combat,
+    settle_challenge,
+    update_challenge,
+    voice_lines,
+)
 from .combat import end_turn as _end_combat_turn
 from .combat import play_card as _play_combat_card
 from .combat import start_combat as _start_combat
@@ -629,6 +639,12 @@ def start_combat_node(
     if is_final_boss(run, node):
         adapt_omega(state, run.player.deck)
     run.history.extend(log)
+    if (challenge := roll_challenge(run, node)) is not None:
+        state.challenge = challenge
+        update_challenge(state, run.player)
+        run.history.append(
+            f"AGI test: {challenge.text} Pass it for {challenge.reward} credits on top."
+        )
     return state
 
 
@@ -665,7 +681,29 @@ def finalize_combat(run: RunState, state: CombatState, rng: random.Random) -> No
     node = run.nodes[run.current_node_id]
     victory = run.player.hp > 0
     _finish_combat(run, node, state.enemy.name, victory=victory, rng=rng)
+    if (line := settle_challenge(state, run.player, victory)) is not None:
+        if state.challenge.status == "met":
+            run.player.gold += state.challenge.reward
+        run.history.append(line)
     record_fight(run, state, node, victory)
+
+
+# How often the AGI sets a test before a normal or elite fight.
+CHALLENGE_CHANCE = 0.35
+
+
+def roll_challenge(run: RunState, node: MapNode) -> Challenge | None:
+    """The AGI's test for the fight in `node` (combat.CHALLENGE_TEXT), or
+    None: only normal and elite fights, CHALLENGE_CHANCE of them, picked by
+    an rng of its own seeded from the run and the room, so it never shifts
+    the run rng's draws."""
+    if node.type not in (NodeType.COMBAT, NodeType.ELITE):
+        return None
+    rng = random.Random(f"{run.seed}-challenge-{run.act}-{node.id}")
+    if rng.random() >= CHALLENGE_CHANCE:
+        return None
+    kind = rng.choice(sorted(CHALLENGE_TEXT))
+    return Challenge(kind=kind, text=CHALLENGE_TEXT[kind], hp_start=run.player.hp)
 
 
 def resolve_node(

@@ -314,6 +314,34 @@ BIG_HIT_TAKEN = 12
 BIG_HIT_DEALT = 15
 
 
+# The AGI's tests (engine.roll_challenge): an optional condition for a
+# normal or elite fight, worth CHALLENGE_REWARD credits on top if it holds.
+CHALLENGE_REWARD = 25
+CHALLENGE_TURNS = 3
+CHALLENGE_HP_LOSS = 5
+CHALLENGE_FREE_SLOTS = 2
+CHALLENGE_TEXT = {
+    "fast": f"Win within {CHALLENGE_TURNS} turns.",
+    "no_block": "Win without playing a Block card.",
+    "unhurt": f"Win losing at most {CHALLENGE_HP_LOSS} integrity.",
+    "free_slots": f"Win with at least {CHALLENGE_FREE_SLOTS} free field slots.",
+}
+
+
+class Challenge(BaseModel):
+    """An AGI test running in this fight (see CHALLENGE_TEXT): kept up to
+    date after every card and turn (update_challenge), settled when the
+    fight ends (settle_challenge)."""
+
+    kind: str  # a key of CHALLENGE_TEXT
+    text: str
+    progress: str = ""
+    status: str = "open"  # "open", "met" or "failed"
+    reward: int = CHALLENGE_REWARD
+    # the player's HP as the fight began (for "unhurt")
+    hp_start: int = 0
+
+
 class MirrorCopy(BaseModel):
     """An action card as the final boss would replay it (MIRROR): what it
     did when the player played it, per hit for an attack."""
@@ -420,6 +448,8 @@ class CombatState(BaseModel):
     mirror_copy: MirrorCopy | None = None
     last_mirror_turn: int | None = None
     tally: FightTally = Field(default_factory=FightTally)
+    # The AGI's test for this fight, if it set one (engine.roll_challenge).
+    challenge: Challenge | None = None
     # None: the AGI says nothing this fight (balance-sim, old saves).
     voice: CombatVoice | None = None
 
@@ -989,13 +1019,63 @@ def play_card(
     What the play makes the AGI say is queued on the voice (voice_lines)."""
     hp_before, dealt_before = player.hp, state.tally.damage_dealt
     copy = _mirror_copy(state, hand_index, player)
+    played = state.hand[hand_index] if 0 <= hand_index < len(state.hand) else None
     line = _play_card(state, hand_index, slot_index, player, rng, banish)
     if copy is not None:
         state.last_action = copy
+    update_challenge(state, player, played)
     if state.tally.damage_dealt - dealt_before >= BIG_HIT_DEALT:
         say(state, VoiceTrigger.BIG_HIT_DEALT)
     _check_low_hp(state, player, hp_before)
     return line
+
+
+def free_field_slots(state: CombatState) -> int:
+    """Field slots no permanent holds - in program mode, those its
+    background has left of FIELD_SIZE."""
+    return FIELD_SIZE - permanent_count(state)
+
+
+def update_challenge(state: CombatState, player: PlayerState, played: Card | None = None) -> None:
+    """Bring the fight's AGI test up to date - after a card (`played`) or a
+    turn. A broken condition fails it for good; nothing here passes it, only
+    winning does (settle_challenge)."""
+    challenge = state.challenge
+    if challenge is None or challenge.status != "open":
+        return
+    kind = challenge.kind
+    if kind == "fast":
+        challenge.progress = f"turn {min(state.turn, CHALLENGE_TURNS)}/{CHALLENGE_TURNS}"
+        if state.turn > CHALLENGE_TURNS:
+            challenge.status = "failed"
+    elif kind == "no_block":
+        challenge.progress = "no block played"
+        if played is not None and played.type is CardType.BLOCK:
+            challenge.status = "failed"
+            challenge.progress = f"{played.name} played"
+    elif kind == "unhurt":
+        lost = max(0, challenge.hp_start - player.hp)
+        challenge.progress = f"{lost}/{CHALLENGE_HP_LOSS} integrity lost"
+        if lost > CHALLENGE_HP_LOSS:
+            challenge.status = "failed"
+    elif kind == "free_slots":
+        challenge.progress = f"{free_field_slots(state)} slots free"
+
+
+def settle_challenge(state: CombatState, player: PlayerState, won: bool) -> str | None:
+    """Settle the fight's AGI test once the fight is over: met only by a win
+    that kept its condition. The log line it ends with - None without a test.
+    The reward is the caller's to pay (engine.finalize_combat)."""
+    challenge = state.challenge
+    if challenge is None:
+        return None
+    update_challenge(state, player)
+    if challenge.status == "open":
+        holds = challenge.kind != "free_slots" or free_field_slots(state) >= CHALLENGE_FREE_SLOTS
+        challenge.status = "met" if won and holds else "failed"
+    if challenge.status == "met":
+        return f"AGI test passed: {challenge.text} +{challenge.reward} credits."
+    return f"AGI test failed: {challenge.text}"
 
 
 def _mirror_copy(state: CombatState, hand_index: int, player: PlayerState) -> MirrorCopy | None:
@@ -2076,6 +2156,7 @@ def end_turn(
     if state.voice is not None:
         state.voice.taken_mark = state.tally.damage_taken
     log = _end_turn(state, player, rng, discard)
+    update_challenge(state, player)
     voice = state.voice
     if voice is not None and state.tally.damage_taken - voice.taken_mark >= BIG_HIT_TAKEN:
         say(state, VoiceTrigger.BIG_HIT_TAKEN)

@@ -217,6 +217,15 @@ class HandCardView(CardView):
     what_if: list[list[int | None] | None] = []
 
 
+class ChallengeView(BaseModel):
+    """The fight's AGI test (combat.Challenge) as the UI shows it."""
+
+    text: str
+    progress: str
+    status: str  # "open", "met" or "failed"
+    reward: int
+
+
 class PendingCombatView(BaseModel):
     enemy_name: str
     # One line of flavor - the encounter agent's, or the static pool's.
@@ -305,6 +314,8 @@ class PendingCombatView(BaseModel):
     program_glitched: list[bool]
     # Where the fight will stand once the program has run - null in a classic run.
     program_preview: ProgramPreview | None
+    # The AGI's test for this fight, if it set one - null otherwise.
+    challenge: ChallengeView | None = None
     player_block: int
     armor: int
     max_hand_size: int
@@ -796,6 +807,14 @@ def _run_view(run_id: str, session: RunSession) -> RunView:
             program=[None if card is None else CardView.of(card) for card in combat.program],
             program_glitched=combat.program_glitched,
             program_preview=preview,
+            challenge=None
+            if combat.challenge is None
+            else ChallengeView(
+                text=combat.challenge.text,
+                progress=combat.challenge.progress,
+                status=combat.challenge.status,
+                reward=combat.challenge.reward,
+            ),
             player_block=combat.player_block,
             armor=player_armor(combat),
             max_hand_size=max_hand_size(combat),
