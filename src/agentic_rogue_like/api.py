@@ -118,7 +118,7 @@ from .models import (
     StarterKit,
 )
 from .nemesis import valid_nemesis
-from .sessions import RunSession, create_session, get_session
+from .sessions import RunSession, create_session, get_session, save_session
 from .shop import MIN_DECK_SIZE, buy_artifact, buy_card, buy_script, leave_shop, remove_card
 from .stats import note_changes
 from .style import LABELS, play_style, style_counts
@@ -693,8 +693,10 @@ def _what_if(combat, player, card) -> list[list[int | None] | None]:
 def _run_view(run_id: str, session: RunSession) -> RunView:
     run = session.run
     # Every request answers with this view, so it is where the run summary
-    # catches up on what the request changed in the deck and the credits.
+    # catches up on what the request changed in the deck and the credits -
+    # and where the run is stored, to survive a restart (sessions.save_session).
     note_changes(run)
+    save_session(run_id, session)
     node = run.nodes[run.current_node_id]
     node_resolved = (
         node.visited
@@ -982,6 +984,7 @@ def get_verdict(run_id: str) -> dict[str, str]:
         raise HTTPException(status_code=409, detail="run is still ongoing")
     if run.verdict is None:
         run.verdict = verdict.generate_verdict(run)
+        save_session(run_id, session)
     return {"verdict": run.verdict}
 
 
