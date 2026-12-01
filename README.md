@@ -285,6 +285,15 @@ am längsten unbenutzten — sonst wüchse der Speicher eines lange laufenden
 Containers mit jedem jemals gestarteten Run. Noch laufende Prefetch-Aufrufe
 eines verworfenen Runs werden abgebrochen.
 
+Mit `SESSION_DIR` überleben Runs einen Neustart: Jede Antwort schreibt den Run
+(mit Kampf, offenem Event und Zufallszustand) atomar als
+`<SESSION_DIR>/<run_id>.json` (etwa 25 KB, rund 1 ms), und ein Run, den der
+Speicher nicht kennt, wird von dort geladen. Eine kaputte Datei ergibt 404,
+abgelaufene Runs werden auch auf der Platte gelöscht. Auf Azure Container Apps
+muss das Verzeichnis ein eingehängtes Volume sein (z. B. Azure Files), denn die
+Platte des Containers ist nach jedem Neustart leer. Ohne die Variable bleibt
+alles nur im Speicher.
+
 ### Audio
 
 Alle Klänge entstehen zur Laufzeit mit der Web Audio API
