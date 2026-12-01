@@ -14,9 +14,12 @@ import "./table.css";
 import "./cardread.css";
 import "./alive.css";
 import "./nemesis.css";
+import "./scripts.css";
 import "./phone.css";
 import {
   buyShopArtifact,
+  buyShopScript,
+  runScript,
   removeShopCard,
   buyShopCard,
   chooseArtifact,
@@ -83,6 +86,7 @@ import { Tooltips } from "./components/RichText";
 import { BestiaryButton, BestiaryView } from "./components/Bestiary";
 import { noteEncounter, noteOutcome } from "./bestiary";
 import { NemesisHint } from "./components/NemesisHint";
+import { ScriptSlots } from "./components/ScriptSlots";
 import { clearNemesis, loadNemesis, saveNemesis } from "./nemesis";
 
 const FALLBACK_SETTINGS = ["dungeon"];
@@ -487,6 +491,11 @@ function App() {
         numActs={run.num_acts}
         setting={run.setting}
       >
+        <ScriptSlots
+          scripts={run.player.consumables ?? []}
+          usable={Boolean(run.pending_combat) && !slainCombat && !isLoading}
+          onRun={(index) => runAction(() => runScript(run.run_id, index))}
+        />
         <DeckButton
           count={run.player.deck.length}
           onClick={() => {
@@ -652,10 +661,12 @@ function App() {
             shop={run.shop}
             gold={run.player.gold}
             deck={run.player.deck}
+            carried={run.player.consumables?.length ?? 0}
             disabled={isLoading}
             onRemoveCard={(index) => runAction(() => removeShopCard(run.run_id, index))}
             onBuyCard={(index) => runAction(() => buyShopCard(run.run_id, index))}
             onBuyArtifact={(index) => runAction(() => buyShopArtifact(run.run_id, index))}
+            onBuyScript={(index) => runAction(() => buyShopScript(run.run_id, index))}
             onLeave={() => runAction(() => leaveShop(run.run_id))}
           />
         </Overlay>

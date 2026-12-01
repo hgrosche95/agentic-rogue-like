@@ -153,7 +153,23 @@ export interface PlayerState {
   gold: number;
   artifacts: Artifact[];
   deck: Card[];
+  // the scripts carried (consumables.py), at most MAX_SCRIPTS - absent in
+  // runs from before they existed
+  consumables?: Consumable[];
 }
+
+// models.ConsumableKind / Consumable: a one-use script, run in a fight on
+// the player's own turn - no slot, no tokens (consumables.py).
+export type ConsumableKind = "heal" | "block" | "draw" | "damage" | "purge";
+
+export interface Consumable {
+  kind: ConsumableKind;
+  name: string;
+  description: string;
+}
+
+// models.MAX_CONSUMABLES: how many scripts the bag holds
+export const MAX_SCRIPTS = 3;
 
 export interface MapNode {
   id: string;
@@ -384,6 +400,15 @@ export interface ShopArtifact {
   sold: boolean;
 }
 
+// api.ShopScriptView: a script on offer, its effect flattened in
+export interface ShopScript {
+  name: string;
+  kind: ConsumableKind;
+  description: string;
+  price: number;
+  sold: boolean;
+}
+
 // What a black market room sells, until the player leaves it.
 // A safehouse: heal, upgrade a card, or remove one - one of the three.
 export interface RestUpgrade {
@@ -402,6 +427,7 @@ export interface RestView {
 export interface ShopView {
   cards: ShopCard[];
   artifacts: ShopArtifact[];
+  scripts?: ShopScript[];
   // removing one card from the deck: once per shop, pricier every time
   removal_price: number;
   removal_used: boolean;
@@ -718,6 +744,23 @@ export function buyShopCard(runId: string, index: number): Promise<RunView> {
 
 export function buyShopArtifact(runId: string, index: number): Promise<RunView> {
   return request<RunView>(`/runs/${runId}/shop/buy-artifact`, {
+    method: "POST",
+    body: JSON.stringify({ index }),
+  });
+}
+
+// `index` is the script's place in the shop's offer (shop.scripts)
+export function buyShopScript(runId: string, index: number): Promise<RunView> {
+  return request<RunView>(`/runs/${runId}/shop/buy-script`, {
+    method: "POST",
+    body: JSON.stringify({ index }),
+  });
+}
+
+// Run a carried script in the fight - `index` is its place in
+// player.consumables. 409 outside a fight.
+export function runScript(runId: string, index: number): Promise<RunView> {
+  return request<RunView>(`/runs/${runId}/combat/use-item`, {
     method: "POST",
     body: JSON.stringify({ index }),
   });

@@ -123,7 +123,7 @@ export function TopBar({
           </span>
           <span className="stat-val">{player.attack}</span>
         </div>
-        <div className="stat">
+        <div className="stat stat-deck">
           <span className="stat-label">Deck</span>
           <span className="stat-val">{player.deck.length}</span>
         </div>

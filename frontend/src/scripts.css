@@ -1,0 +1,158 @@
+/* ---------- scripts (components/ScriptSlots.tsx, the black market) ----------
+   Three small pixel slots in the top bar; palette colours, hard outlines,
+   no gradient and no blur. */
+
+.script-slots {
+  display: flex;
+  gap: 4px;
+  margin-right: 6px;
+}
+
+.script-slot {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  background: var(--bg-deep);
+  border: 3px solid var(--px-ink);
+  box-shadow: inset 2px 2px 0 var(--bevel-hi);
+  cursor: pointer;
+}
+
+.script-slot.is-empty {
+  box-sizing: border-box;
+  border-style: dashed;
+  border-color: var(--bevel-hi);
+  box-shadow: none;
+  background: transparent;
+}
+
+.script-slot:disabled {
+  cursor: default;
+  opacity: 0.85;
+}
+
+.script-slot:not(:disabled):hover,
+.script-slot:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 0;
+}
+
+.script-slot.is-armed {
+  outline: 3px solid var(--gold);
+  outline-offset: 0;
+  background: #42271c;
+}
+
+.script-icon {
+  image-rendering: pixelated;
+}
+
+.script-run {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 50%;
+  translate: -50% 0;
+  z-index: 20;
+  padding: 2px 6px;
+  font-family: var(--font-head);
+  font-size: 10px;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--px-ink);
+  background: var(--gold);
+  border: 2px solid var(--px-ink);
+  pointer-events: none;
+}
+
+/* ---------- the black market's script row ---------- */
+.shop-scripts-note {
+  margin: -4px 0 10px;
+  color: var(--text-dim);
+  font-size: 13px;
+}
+
+.shop-scripts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  justify-content: center;
+}
+
+.shop-script {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  grid-template-rows: auto auto;
+  column-gap: 10px;
+  align-items: center;
+  width: 220px;
+  max-width: 100%;
+  padding: 10px 12px;
+  text-align: left;
+  color: var(--text);
+  background: var(--bg-deep);
+  border: var(--px-border);
+  box-shadow: inset 3px 3px 0 var(--bevel-hi), 4px 4px 0 var(--px-ink);
+  cursor: pointer;
+}
+
+.shop-script:hover:not(:disabled),
+.shop-script:focus-visible {
+  outline: 3px solid var(--accent);
+}
+
+.shop-script.is-sold {
+  opacity: 0.45;
+}
+
+.shop-script.is-unaffordable {
+  opacity: 0.7;
+}
+
+.shop-script-icon {
+  grid-row: 1 / 3;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  background: var(--px-ink);
+}
+
+.shop-script-name {
+  font-family: var(--font-head);
+  font-size: 12px;
+  text-transform: lowercase;
+  color: var(--gold);
+}
+
+.shop-script-description {
+  font-size: 13px;
+  color: var(--text-dim);
+}
+
+/* below 1280px the top bar is short of room: smaller slots, no empty
+   ones, and the deck count goes - the deck button carries it too */
+@media (max-width: 1279px) {
+  .script-slots {
+    gap: 3px;
+    margin-right: 2px;
+  }
+  .script-slot {
+    width: 28px;
+    height: 28px;
+  }
+  .script-slot.is-empty {
+    display: none;
+  }
+  .stats .stat-deck {
+    display: none;
+  }
+  .topbar .stats {
+    gap: 14px;
+  }
+  .topbar .stat-hp .stat-bar {
+    width: 72px;
+  }
+}
