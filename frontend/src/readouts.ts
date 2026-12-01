@@ -1,4 +1,4 @@
-import type { CardType, EnemyIntentType, Status } from "./api";
+import type { CardType, EnemyIntentType, MirrorKind, Status } from "./api";
 
 // what a card's readout number counts, per card type
 const UNIT: Partial<Record<CardType, string>> = {
@@ -27,9 +27,34 @@ export function describeIntent(
   max: number,
   hits: number,
   name: string | null = null,
+  mirrorKind: MirrorKind | null = null,
 ): { label: string; amount: string; title: string } {
+  if (intent === "mirror") return describeMirror(min, max, hits, name, mirrorKind);
   const plain = describeKind(intent, min, max, hits);
   return name ? { ...plain, label: name, title: `${name}: ${plain.title}` } : plain;
+}
+
+// The final boss replaying your card: named after it, its number what the
+// card did for you.
+function describeMirror(
+  min: number,
+  max: number,
+  hits: number,
+  card: string | null,
+  kind: MirrorKind | null,
+): { label: string; amount: string; title: string } {
+  const range = rangeText(min, max);
+  const yours = card ? `your ${card}` : "your last card";
+  const label = card ? `Mirror: ${card}` : "Mirror";
+  if (kind === "block") {
+    return { label, amount: `+${range}`, title: `Mirrors ${yours} next: raises ${range} block` };
+  }
+  if (kind === "heal") {
+    return { label, amount: `+${range}`, title: `Mirrors ${yours} next: heals ${range} integrity` };
+  }
+  const amount = hits > 1 ? `${hits}×${range}` : range;
+  const what = kind === "attack" ? "for the damage it dealt" : "as a plain attack";
+  return { label, amount, title: `Mirrors ${yours} back at you next, ${what}: ${amount}` };
 }
 
 function describeKind(
@@ -106,6 +131,8 @@ function describeKind(
         amount: range,
         title: `Hits for ${range} and swaps the first two lines of your program - what steers the next line may miss it`,
       };
+    case "mirror":
+      return describeMirror(min, max, hits, null, null);
     case "leak":
       return {
         label: "Memory Leak",

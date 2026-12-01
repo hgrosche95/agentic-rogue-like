@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import {
-  ATTACKING_INTENTS,
+  intentAttacks,
   PERMANENT_CARD_TYPES,
   type HandCardView,
   type PendingCombatView,
@@ -544,7 +544,7 @@ export function CombatPanel({
     if (!before || before.combat === combat) return;
     endTurnFrom.current = null;
     const daemon = before.combat.field.some((card) => card?.type === "turret");
-    const attacked = ATTACKING_INTENTS.includes(before.combat.enemy_intent) && !enemySlain;
+    const attacked = intentAttacks(before.combat.enemy_intent, before.combat.enemy_intent_hits) && !enemySlain;
     arenaRef.current?.enemyTurn({
       attacked,
       blocked: player.hp >= before.hp,
@@ -582,6 +582,7 @@ export function CombatPanel({
           combat.enemy_intent_max,
           combat.enemy_intent_hits,
           combat.enemy_intent_name,
+          combat.enemy_mirror_kind,
         );
         showBanner({ kind: "enemy", title: "Enemy turn", sub: `${move.label} ${move.amount}`, ms: TURN_BANNER_MS });
       } else if (combat.program.some((card) => card !== null)) {
@@ -880,13 +881,14 @@ export function CombatPanel({
   // program mode: the lines as they'd come out with the aimed card in the
   // line (or the background) pointed at
   const whatIf = aimedCard && aimedSlot !== null ? (aimedCard.what_if?.[aimedSlot] ?? null) : null;
-  const attacking = ATTACKING_INTENTS.includes(combat.enemy_intent);
+  const attacking = intentAttacks(combat.enemy_intent, combat.enemy_intent_hits);
   const intent = describeIntent(
     combat.enemy_intent,
     combat.enemy_intent_min,
     combat.enemy_intent_max,
     combat.enemy_intent_hits,
     combat.enemy_intent_name,
+    combat.enemy_mirror_kind,
   );
 
   // the artifacts the newest log lines show at work flash once
@@ -1005,6 +1007,7 @@ export function CombatPanel({
             intentMax: combat.enemy_intent_max,
             intentHits: combat.enemy_intent_hits,
             intentName: combat.enemy_intent_name,
+            mirrorKind: combat.enemy_mirror_kind,
             finalBoss: combat.final_boss,
             phase: combat.enemy_phase,
           }}
