@@ -173,6 +173,9 @@ export interface Readout {
 // The smallest name and effect text a card face shrinks to (px) - a text
 // that doesn't fit at these has to get shorter instead.
 const NAME_FLOOR = 8;
+// how far a name may shrink to stay on one line beside the socket - a line
+// for the name is a line the effect text doesn't get
+const NAME_ONE_LINE_FLOOR = 9;
 const BODY_FLOOR = 11;
 // how far the effect text may shrink to keep a card's motif on it
 const ART_TEXT_SHARE = 0.88;
@@ -254,7 +257,12 @@ function useFitText(key: string) {
       // beside the socket if the name fits there at all, else (a word too
       // long even at the floor) flowing under it, at the card's full width
       name.style.hyphens = "";
-      if (!compact) shrinkToFit(name, () => textOverflows(name, maxLines, true), NAME_FLOOR);
+      // one line beside the socket first ("Kernel Panic" a little smaller,
+      // not broken in two); a name too long even then takes two
+      if (!compact) shrinkToFit(name, () => textOverflows(name, 1, true), NAME_ONE_LINE_FLOOR);
+      if (!compact && textOverflows(name, 1, true)) {
+        shrinkToFit(name, () => textOverflows(name, maxLines, true), NAME_FLOOR);
+      }
       if (compact || textOverflows(name, maxLines, true)) {
         shrinkToFit(name, () => textOverflows(name, maxLines), NAME_FLOOR);
         if (textOverflows(name, maxLines)) {
