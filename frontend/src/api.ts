@@ -262,6 +262,15 @@ export function intentAttacks(intent: EnemyIntentType, hits: number): boolean {
   return intent === "mirror" ? hits > 0 : ATTACKING_INTENTS.includes(intent);
 }
 
+// api.ChallengeView: the AGI's test for this fight (combat.Challenge) -
+// status "open" while it runs, "met" or "failed" once settled
+export interface ChallengeView {
+  text: string;
+  progress: string;
+  status: "open" | "met" | "failed";
+  reward: number;
+}
+
 export interface PendingCombatView {
   enemy_name: string;
   // one line of flavor text, may be empty
@@ -289,6 +298,8 @@ export interface PendingCombatView {
   enemy_intent_value: number;
   // a mirror's card: what it does (its name is enemy_intent_name), else null
   enemy_mirror_kind?: MirrorKind | null;
+  // the AGI's test for this fight, if it set one
+  challenge?: ChallengeView | null;
   // one hit's range and the number of hits, and what of all of them gets
   // through block and armor if the turn ended now (both 0 while the enemy
   // isn't attacking). For block-raising intents min = max = the block and
