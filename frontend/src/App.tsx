@@ -80,6 +80,8 @@ import { ProgramModeContext } from "./program";
 import { RestScreen } from "./components/RestScreen";
 import { RewardScreen } from "./components/RewardScreen";
 import { ModePicker } from "./components/ModePicker";
+import { DifficultyPicker } from "./components/DifficultyPicker";
+import { rememberDifficulty, storedDifficulty } from "./difficulty";
 import { SettingPicker } from "./components/SettingPicker";
 import { DealScreen, KitScreen } from "./components/StartScreens";
 import { ShopScreen } from "./components/ShopScreen";
@@ -147,6 +149,7 @@ function App() {
   // program mode is the game's own idea - it starts selected once a first
   // fight has been played; a newcomer starts on the plainer classic table
   const [programMode, setProgramMode] = useState(() => hasSeenTutorial("classic") || hasSeenTutorial("program"));
+  const [difficulty, setDifficulty] = useState(storedDifficulty);
   const [isMapOpen, setIsMapOpen] = useState(false);
   // Hovering a room on the map previews it in the next-jump panel.
   const [focusedJump, setFocusedJump] = useState<string | null>(null);
@@ -385,6 +388,15 @@ function App() {
             }}
             disabled={isLoading}
           />
+          <DifficultyPicker
+            level={difficulty}
+            onSelect={(level) => {
+              sfx.play("select");
+              setDifficulty(level);
+              rememberDifficulty(level);
+            }}
+            disabled={isLoading}
+          />
         </section>
         {waitingNemesis && <NemesisHint nemesis={waitingNemesis} setting={selectedSetting} />}
         <button
@@ -395,7 +407,14 @@ function App() {
             runAction(
               async () => {
                 // the nemesis goes along once, then it is spent
-                const next = await createRun(selectedSetting, selectedCharacter, programMode, undefined, waitingNemesis);
+                const next = await createRun(
+                  selectedSetting,
+                  selectedCharacter,
+                  programMode,
+                  undefined,
+                  waitingNemesis,
+                  difficulty,
+                );
                 clearNemesis();
                 return next;
               },
@@ -492,6 +511,7 @@ function App() {
         act={run.act}
         numActs={run.num_acts}
         setting={run.setting}
+        difficulty={run.difficulty ?? 0}
       >
         <ScriptSlots
           scripts={run.player.consumables ?? []}
