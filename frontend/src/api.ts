@@ -473,6 +473,8 @@ export interface RunView {
   artifact_offer: Artifact[] | null;
   // program mode for the whole run - card texts read differently there
   program_mode: boolean;
+  // how hard the run is, 0 to MAX_DIFFICULTY (absent in older answers)
+  difficulty?: number;
   // the start of the run: a kit, then the AGI's deal
   kit_offer: StarterKit[] | null;
   agi_deals: AgiDeal[] | null;
@@ -686,6 +688,7 @@ export function createRun(
   programMode = false,
   seed?: number,
   nemesis?: NemesisSpec | null,
+  difficulty = 0,
 ): Promise<RunView> {
   return request<RunView>("/runs", {
     method: "POST",
@@ -695,6 +698,7 @@ export function createRun(
       character,
       program_mode: programMode,
       nemesis: nemesis ?? null,
+      difficulty,
     }),
   }, SLOW_TIMEOUT_MS);
 }

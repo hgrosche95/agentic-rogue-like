@@ -78,6 +78,7 @@ export function TopBar({
   act,
   numActs,
   setting,
+  difficulty = 0,
   children,
 }: {
   player: PlayerState;
@@ -86,6 +87,8 @@ export function TopBar({
   act: number;
   numActs: number;
   setting: string;
+  // the run's threat level - named in the subtitle when above 0
+  difficulty?: number;
   children?: ReactNode;
 }) {
   // in a fight the enemy's hit lands a moment after the server's answer
@@ -93,7 +96,7 @@ export function TopBar({
   const hpPercent = Math.max(0, Math.min(100, (hp / player.max_hp) * 100));
   return (
     <header className="topbar">
-      <Brand subtitle={`Call stack · ${setting}`} />
+      <Brand subtitle={`Call stack · ${setting}${difficulty > 0 ? ` · Threat ${difficulty}` : ""}`} />
       <div className="era-track" aria-label={`Act ${act} of ${numActs}, layer ${floor + 1} of ${numFloors}`}>
         {Array.from({ length: numFloors }, (_, i) => (
           <i key={i} className={i < floor ? "is-past" : i === floor ? "is-now" : undefined} />
