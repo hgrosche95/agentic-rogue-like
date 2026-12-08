@@ -31,6 +31,7 @@ from typing import Any, Literal
 
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 from pydantic import (
     BaseModel,
     Field,
@@ -141,6 +142,9 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+# Every move answers with the whole RunView (10-30 KB of JSON, more with a
+# big deck mid-fight); compressed it is about a quarter of that.
+app.add_middleware(GZipMiddleware, minimum_size=1000)
 
 
 class EventOptionView(BaseModel):
