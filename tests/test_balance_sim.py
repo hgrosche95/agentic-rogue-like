@@ -30,9 +30,15 @@ def test_report_covers_every_tier_and_is_deterministic() -> None:
     assert 0.0 <= first.run_win_rate <= 1.0
 
 
-# Recorded on the code before the run statistics were added (naive bot, seed 1234).
-REFERENCE_FRESH = {"early": 1.0, "mid": 0.7, "elite": 0.6, "boss": 0.0}
-REFERENCE_IN_RUN = {"early": 0.84, "mid": 0.14285714285714285, "elite": 1.0, "boss": 1.0}
+# Recorded on the code before the run statistics were added (naive bot, seed
+# 1234), re-recorded when difficulty 0 dropped to enemies.BASE_ENEMY_PERCENT.
+REFERENCE_FRESH = {"early": 1.0, "mid": 1.0, "elite": 0.9, "boss": 0.2}
+REFERENCE_IN_RUN = {
+    "early": 1.0,
+    "mid": 0.8461538461538461,
+    "elite": 0.8,
+    "boss": 0.2222222222222222,
+}
 REFERENCE_RUN_WIN_RATE = 0.0
 
 
@@ -150,13 +156,19 @@ def test_tier_stats_share_the_counted_turns() -> None:
 
 # Recorded on the code before the decision metric was added (smart bot,
 # seed 4242): measuring it must not draw a random number or change a fight.
+# Re-recorded when difficulty 0 dropped to enemies.BASE_ENEMY_PERCENT.
 REFERENCE_SMART_FRESH = {
-    "early": (1.0, 3.066666666666667, 10.4),
-    "mid": (1.0, 6.133333333333334, 19.4),
-    "elite": (0.8666666666666667, 5.733333333333333, 32.8),
-    "boss": (0.26666666666666666, 7.666666666666667, 43.733333333333334),
+    "early": (1.0, 2.933333333333333, 4.733333333333333),
+    "mid": (1.0, 4.266666666666667, 16.066666666666666),
+    "elite": (1.0, 4.6, 23.666666666666668),
+    "boss": (0.9333333333333333, 7.866666666666666, 32.8),
 }
-REFERENCE_SMART_IN_RUN = {"early": 0.9444444444444444, "mid": 0.5, "elite": 0.75, "boss": 0.0}
+REFERENCE_SMART_IN_RUN = {
+    "early": 1.0,
+    "mid": 0.7272727272727273,
+    "elite": 0.6666666666666666,
+    "boss": 0.5,
+}
 
 
 def test_decision_metric_leaves_the_smart_bot_results_unchanged() -> None:

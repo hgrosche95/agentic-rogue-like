@@ -1,11 +1,18 @@
 import { useState, type ReactNode } from "react";
 import type { PlayerState } from "../api";
+import { STORY_DIFFICULTY } from "../difficulty";
 import { layerLabel } from "../layers";
 import { useCountUp } from "../hooks/useCountUp";
 import { PLAYER_HIT_MS, useLagged } from "../hooks/useLagged";
 
 // The credits roll up to a new total instead of jumping there, and what came
 // in floats off the counter ("+17") - loot is the moment after a fight.
+// The run's threat level in the header: nothing at the standard level 0
+function threatLabel(difficulty: number): string {
+  if (difficulty === STORY_DIFFICULTY) return " · Story";
+  return difficulty > 0 ? ` · Threat ${difficulty}` : "";
+}
+
 function Credits({ gold }: { gold: number }) {
   // the total before the last change, kept beside it (see useHpExchange)
   const [last, setLast] = useState({ gold, from: gold });
@@ -96,7 +103,7 @@ export function TopBar({
   const hpPercent = Math.max(0, Math.min(100, (hp / player.max_hp) * 100));
   return (
     <header className="topbar">
-      <Brand subtitle={`Call stack · ${setting}${difficulty > 0 ? ` · Threat ${difficulty}` : ""}`} />
+      <Brand subtitle={`Call stack · ${setting}${threatLabel(difficulty)}`} />
       <div className="era-track" aria-label={`Act ${act} of ${numActs}, layer ${floor + 1} of ${numFloors}`}>
         {Array.from({ length: numFloors }, (_, i) => (
           <i key={i} className={i < floor ? "is-past" : i === floor ? "is-now" : undefined} />

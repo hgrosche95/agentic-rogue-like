@@ -158,8 +158,9 @@ class SimConfig:
     program: bool = False
     # The final fight answers the run, as in the game (omega.adapt_omega).
     omega: bool = True
-    # Run difficulty, 0 <= difficulty <= enemies.MAX_DIFFICULTY, clamped by
-    # main(); hardens enemies (enemies.escalate) and, from 3 on, shrinks the
+    # Run difficulty, enemies.MIN_DIFFICULTY <= difficulty <=
+    # enemies.MAX_DIFFICULTY, clamped by main(); sets the enemies' strength
+    # (enemies.escalate) and, from 3 on, shrinks the
     # between-acts heal (engine.act_heal_percent) - as in the game.
     difficulty: int = 0
 
@@ -1263,8 +1264,9 @@ def main(argv: list[str] | None = None) -> None:
         type=int,
         default=0,
         help=(
-            "Schwierigkeitsstufe 0-5: pro Stufe 8% mehr Gegner-HP und -Angriff, "
-            "ab 3 heilt der Aktwechsel nur noch 25% (Werte außerhalb werden begrenzt)"
+            "Schwierigkeitsstufe -1 (Story) bis 5: Gegner mit 70 %% (Story), 83 %% (0) "
+            "und je Stufe darüber 8 %% mehr HP und Angriff, ab 3 heilt der Aktwechsel "
+            "nur noch 25 %% (Werte außerhalb werden begrenzt)"
         ),
     )
     args = parser.parse_args(argv)

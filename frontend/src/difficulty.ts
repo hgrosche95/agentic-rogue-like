@@ -1,17 +1,34 @@
-// The run's threat level (enemies.MAX_DIFFICULTY and friends), and the
-// player's last choice of it, kept in this browser for the next run.
+// The run's threat level (enemies.MIN_DIFFICULTY..MAX_DIFFICULTY and
+// friends), and the player's last choice of it, kept in this browser for the
+// next run. A browser that never picked one starts at the story level.
 
+export const STORY_DIFFICULTY = -1;
+export const MIN_DIFFICULTY = STORY_DIFFICULTY;
 export const MAX_DIFFICULTY = 5;
+// enemies.difficulty_percent: the share of their HP and attack enemies fight with
+export const STORY_ENEMY_PERCENT = 70;
+export const BASE_ENEMY_PERCENT = 83;
 export const DIFFICULTY_STEP_PERCENT = 8;
 export const HARD_HEAL_FROM = 3;
 const STORAGE_KEY = "agentic-rogue-like:difficulty";
 
+export function enemyPercent(level: number): number {
+  return level === STORY_DIFFICULTY
+    ? STORY_ENEMY_PERCENT
+    : BASE_ENEMY_PERCENT + DIFFICULTY_STEP_PERCENT * level;
+}
+
 export function storedDifficulty(): number {
   try {
-    const value = Number(localStorage.getItem(STORAGE_KEY));
-    return Number.isInteger(value) && value >= 0 && value <= MAX_DIFFICULTY ? value : 0;
+    const stored = localStorage.getItem(STORAGE_KEY);
+    // Number(null) is 0: a first visit has to be told apart explicitly
+    if (stored === null) return STORY_DIFFICULTY;
+    const value = Number(stored);
+    return Number.isInteger(value) && value >= MIN_DIFFICULTY && value <= MAX_DIFFICULTY
+      ? value
+      : STORY_DIFFICULTY;
   } catch {
-    return 0;
+    return STORY_DIFFICULTY;
   }
 }
 
@@ -19,6 +36,6 @@ export function rememberDifficulty(level: number) {
   try {
     localStorage.setItem(STORAGE_KEY, String(level));
   } catch {
-    // blocked storage: the picker just starts at 0 next time
+    // blocked storage: the picker just starts at the story level next time
   }
 }

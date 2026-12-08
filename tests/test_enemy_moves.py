@@ -160,7 +160,7 @@ def test_named_moves_show_up_in_the_log() -> None:
 
 def test_escalation_scales_every_move_through_the_attack_stat() -> None:
     enemy = _enemy([EnemyMove(kind=MoveKind.BARRAGE, power=50)], attack=10)
-    stronger = escalate(enemy, floor=0, num_floors=8, act=2)  # x1.21
+    stronger = escalate(enemy, floor=0, num_floors=8, act=2, difficulty=2)  # 12 * 99%
 
     assert stronger.moves == enemy.moves
     state, _ = start_combat(_player().deck, stronger, random.Random(1))

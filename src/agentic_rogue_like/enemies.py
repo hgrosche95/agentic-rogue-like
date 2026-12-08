@@ -371,11 +371,22 @@ def pick_enemy(
 # that check the agent against them - stay exactly as they are.
 LATE_SCALING = 1.10
 
-# Difficulty levels a run may ask for (RunState.difficulty): 0 <= difficulty <=
-# MAX_DIFFICULTY, every step above 0 worth DIFFICULTY_STEP_PERCENT percent more
-# enemy HP and attack. Like LATE_SCALING it is applied in escalate(), after an
-# enemy is picked or generated, so the encounter agent's budgets are untouched.
+# Difficulty levels a run may ask for (RunState.difficulty): MIN_DIFFICULTY <=
+# difficulty <= MAX_DIFFICULTY. Enemies fight at difficulty_percent() of their
+# HP and attack: BASE_ENEMY_PERCENT at 0, DIFFICULTY_STEP_PERCENT more for every
+# step above it, and STORY_ENEMY_PERCENT at the story level below 0. Like
+# LATE_SCALING it is applied in escalate(), after an enemy is picked or
+# generated, so the encounter agent's budgets are untouched.
+#
+# Tuned with balance-sim (smart bot, 2000 runs, both characters): at 0 a run
+# is won ~9% of the time - hard, but makeable - and at the story level ~25%.
+# Artifacts only from elites and bosses, the weaker starter permanents and no
+# artifact at the start had taken level 0 at full strength down to 2%.
+STORY_DIFFICULTY = -1
+MIN_DIFFICULTY = STORY_DIFFICULTY
 MAX_DIFFICULTY = 5
+STORY_ENEMY_PERCENT = 70
+BASE_ENEMY_PERCENT = 83
 DIFFICULTY_STEP_PERCENT = 8
 
 
@@ -385,43 +396,41 @@ def scaling_steps(floor: int, num_floors: int, act: int = 1) -> int:
 
 
 def clamp_difficulty(value: int) -> int:
-    """`value` inside the accepted range 0 <= difficulty <= MAX_DIFFICULTY:
-    anything below 0 becomes 0, anything above MAX_DIFFICULTY becomes
-    MAX_DIFFICULTY. Out-of-range requests are clamped rather than rejected -
-    a stray number should soften or harden the run, not fail it (unlike
-    api.NewRunRequest's setting, which is validated). Used by
-    api.NewRunRequest and engine.new_run, and again inside escalate()."""
-    return min(max(value, 0), MAX_DIFFICULTY)
+    """`value` inside the accepted range MIN_DIFFICULTY <= difficulty <=
+    MAX_DIFFICULTY: anything below MIN_DIFFICULTY becomes MIN_DIFFICULTY,
+    anything above MAX_DIFFICULTY becomes MAX_DIFFICULTY. Out-of-range
+    requests are clamped rather than rejected - a stray number should soften
+    or harden the run, not fail it (unlike api.NewRunRequest's setting, which
+    is validated). Used by api.NewRunRequest and engine.new_run, and again
+    inside difficulty_percent()."""
+    return min(max(value, MIN_DIFFICULTY), MAX_DIFFICULTY)
+
+
+def difficulty_percent(difficulty: int) -> int:
+    """Percent of their HP and attack enemies fight with at `difficulty`
+    (clamped first): STORY_ENEMY_PERCENT at the story level, otherwise
+    BASE_ENEMY_PERCENT plus DIFFICULTY_STEP_PERCENT per level above 0."""
+    level = clamp_difficulty(difficulty)
+    if level == STORY_DIFFICULTY:
+        return STORY_ENEMY_PERCENT
+    return BASE_ENEMY_PERCENT + DIFFICULTY_STEP_PERCENT * level
 
 
 def escalate(
     enemy: Enemy, floor: int, num_floors: int, act: int = 1, difficulty: int = 0
 ) -> Enemy:
-    """`enemy` with its floor/act scaling (LATE_SCALING) applied and, above
-    difficulty 0, the difficulty bonus on top of it. `difficulty` is clamped
-    here too, so a caller that skipped clamp_difficulty cannot overshoot."""
-    steps = scaling_steps(floor, num_floors, act)
-    level = clamp_difficulty(difficulty)
-    if steps == 0 and level == 0:
-        return enemy
-    if steps == 0:
-        scaled = enemy
-    else:
-        factor = LATE_SCALING**steps
-        scaled = enemy.model_copy(
-            update={"hp": round(enemy.hp * factor), "attack": round(enemy.attack * factor)}
-        )
-    if level == 0:
-        # Difficulty 0 leaves the path above - and with it every seeded run -
-        # exactly as it was.
-        return scaled
+    """`enemy` with its floor/act scaling (LATE_SCALING) applied, then
+    scaled to difficulty_percent(difficulty) - which clamps, so a caller that
+    skipped clamp_difficulty cannot overshoot. Never below 1 HP or attack."""
+    factor = LATE_SCALING ** scaling_steps(floor, num_floors, act)
+    hp, attack = round(enemy.hp * factor), round(enemy.attack * factor)
     # Integer percent math, rounding half up: a float factor would drift on
     # values like 13 * 1.16, and round() would send .5 to the even number.
-    percent = 100 + DIFFICULTY_STEP_PERCENT * level
-    return scaled.model_copy(
+    percent = difficulty_percent(difficulty)
+    return enemy.model_copy(
         update={
-            "hp": (scaled.hp * percent + 50) // 100,
-            "attack": (scaled.attack * percent + 50) // 100,
+            "hp": max(1, (hp * percent + 50) // 100),
+            "attack": max(1, (attack * percent + 50) // 100),
         }
     )
 

@@ -103,7 +103,7 @@ def act_heal_percent(difficulty: int) -> int:
     `difficulty` below HARD_HEAL_MIN_DIFFICULTY (i.e. difficulty <= 2) heals
     ACT_HEAL_PERCENT, difficulty >= HARD_HEAL_MIN_DIFFICULTY only
     HARD_ACT_HEAL_PERCENT. Out-of-range values are clamped first
-    (enemies.clamp_difficulty), so 9 behaves like 5 and -3 like 0.
+    (enemies.clamp_difficulty), so 9 behaves like 5.
     """
     return (
         HARD_ACT_HEAL_PERCENT
@@ -141,10 +141,11 @@ def new_run(
     `nemesis`: the enemy that killed the player last run - it returns as the
     first elite of act 1 (nemesis.py). Dropped if it makes no fightable elite.
 
-    `difficulty`: stored clamped to 0 <= difficulty <= enemies.MAX_DIFFICULTY
-    (enemies.clamp_difficulty) - out-of-range values are clamped, not rejected.
-    It hardens enemies in enemies.escalate and shrinks the between-acts heal
-    (act_heal_percent); the run's own budgets and rng are untouched."""
+    `difficulty`: stored clamped to enemies.MIN_DIFFICULTY <= difficulty <=
+    enemies.MAX_DIFFICULTY (enemies.clamp_difficulty) - out-of-range values
+    are clamped, not rejected. It sets the enemies' strength in
+    enemies.escalate and shrinks the between-acts heal (act_heal_percent);
+    the run's own budgets and rng are untouched."""
     hero = CHARACTERS[character]
     player = PlayerState(
         character=character,

@@ -1,7 +1,14 @@
 import pytest
 
 from agentic_rogue_like.agent.budgets import _BUDGETS, budget_for
-from agentic_rogue_like.enemies import ENEMY_POOL, clamp_difficulty, escalate, tier_floor
+from agentic_rogue_like.enemies import (
+    ENEMY_POOL,
+    STORY_DIFFICULTY,
+    clamp_difficulty,
+    difficulty_percent,
+    escalate,
+    tier_floor,
+)
 from agentic_rogue_like.models import PROGRAM_ONLY_MOVES, Enemy, MoveKind, default_moves
 from agentic_rogue_like.threat import threat
 
@@ -57,19 +64,24 @@ def test_every_regular_pool_enemy_has_its_own_named_move_set() -> None:
     assert {m.kind for e in regular for m in e.moves} == set(MoveKind) - PROGRAM_ONLY_MOVES
 
 
+# At difficulty 0 enemies fight at BASE_ENEMY_PERCENT (83%) of their stats,
+# on top of LATE_SCALING's +10% per half of the map behind them.
+
+
 def test_escalate_strengthens_only_second_half_enemies() -> None:
     enemy = Enemy(id="foe", name="Foe", hp=50, attack=10, attack_name="Slam")
-    assert escalate(enemy, floor=3, num_floors=8) == enemy
+    early = escalate(enemy, floor=3, num_floors=8)
+    assert (early.hp, early.attack) == (42, 8)  # 50 * 83%, 10 * 83%
     late = escalate(enemy, floor=4, num_floors=8)
-    assert (late.hp, late.attack) == (55, 11)
+    assert (late.hp, late.attack) == (46, 9)  # 55 * 83%, 11 * 83%
     assert (enemy.hp, enemy.attack) == (50, 10)  # the original is left alone
 
 
 def test_escalate_adds_ten_percent_per_half_of_the_timeline() -> None:
     enemy = Enemy(id="foe", name="Foe", hp=100, attack=10, attack_name="Slam")
-    assert escalate(enemy, floor=0, num_floors=8, act=2).hp == 121
+    assert escalate(enemy, floor=0, num_floors=8, act=2).hp == 100  # 121 * 83%
     late = escalate(enemy, floor=4, num_floors=8, act=2)
-    assert (late.hp, late.attack) == (133, 13)
+    assert (late.hp, late.attack) == (110, 11)  # 133 * 83%, 13 * 83%
 
 
 def test_act_two_has_no_early_tier() -> None:
@@ -78,25 +90,36 @@ def test_act_two_has_no_early_tier() -> None:
     assert tier_floor(6, 8, act=2) == 6
 
 
-def test_escalate_difficulty_zero_matches_baseline() -> None:
+def test_escalate_without_a_difficulty_is_difficulty_zero() -> None:
     enemy = Enemy(id="foe", name="Foe", hp=50, attack=10, attack_name="Slam")
-    late = escalate(enemy, floor=4, num_floors=8, difficulty=0)
-    assert (late.hp, late.attack) == (55, 11)
-    big = Enemy(id="foe", name="Foe", hp=100, attack=10, attack_name="Slam")
-    assert escalate(big, floor=0, num_floors=8, act=2, difficulty=0).hp == 121
-    late = escalate(big, floor=4, num_floors=8, act=2, difficulty=0)
-    assert (late.hp, late.attack) == (133, 13)
+    assert escalate(enemy, floor=4, num_floors=8) == escalate(
+        enemy, floor=4, num_floors=8, difficulty=0
+    )
+
+
+@pytest.mark.parametrize(("difficulty", "percent"), [(-1, 70), (0, 83), (1, 91), (2, 99), (5, 123)])
+def test_difficulty_percent(difficulty: int, percent: int) -> None:
+    assert difficulty_percent(difficulty) == percent
 
 
 def test_escalate_difficulty_two_raises_stats() -> None:
     enemy = Enemy(id="foe", name="Foe", hp=50, attack=10, attack_name="Slam")
     late = escalate(enemy, floor=4, num_floors=8, difficulty=2)
-    assert (late.hp, late.attack) == (64, 13)
+    assert (late.hp, late.attack) == (54, 11)  # 55 * 99%, 11 * 99%
     assert (enemy.hp, enemy.attack) == (50, 10)  # the original is left alone
     big = Enemy(id="foe", name="Foe", hp=100, attack=10, attack_name="Slam")
     late = escalate(big, floor=4, num_floors=8, act=2, difficulty=2)
-    assert (late.hp, late.attack) == (154, 15)
+    assert (late.hp, late.attack) == (132, 13)  # 133 * 99%, 13 * 99%
     assert (big.hp, big.attack) == (100, 10)
+
+
+def test_story_difficulty_weakens_enemies() -> None:
+    enemy = Enemy(id="foe", name="Foe", hp=50, attack=10, attack_name="Slam")
+    story = escalate(enemy, floor=0, num_floors=8, difficulty=STORY_DIFFICULTY)
+    assert (story.hp, story.attack) == (35, 7)
+    weak = Enemy(id="foe", name="Foe", hp=1, attack=1, attack_name="Poke")
+    floor = escalate(weak, floor=0, num_floors=8, difficulty=STORY_DIFFICULTY)
+    assert (floor.hp, floor.attack) == (1, 1)  # never down to 0
 
 
 def test_escalate_difficulty_is_clamped() -> None:
@@ -105,10 +128,12 @@ def test_escalate_difficulty_is_clamped() -> None:
     top = escalate(enemy, floor=4, num_floors=8, difficulty=5)
     assert (high.hp, high.attack) == (top.hp, top.attack)
     low = escalate(enemy, floor=4, num_floors=8, difficulty=-3)
-    zero = escalate(enemy, floor=4, num_floors=8, difficulty=0)
-    assert (low.hp, low.attack) == (zero.hp, zero.attack)
+    story = escalate(enemy, floor=4, num_floors=8, difficulty=STORY_DIFFICULTY)
+    assert (low.hp, low.attack) == (story.hp, story.attack)
 
 
-@pytest.mark.parametrize(("value", "expected"), [(-1, 0), (0, 0), (3, 3), (5, 5), (6, 5)])
+@pytest.mark.parametrize(
+    ("value", "expected"), [(-4, -1), (-1, -1), (0, 0), (3, 3), (5, 5), (6, 5)]
+)
 def test_clamp_difficulty(value: int, expected: int) -> None:
     assert clamp_difficulty(value) == expected
