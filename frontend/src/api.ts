@@ -473,7 +473,7 @@ export interface RunView {
   artifact_offer: Artifact[] | null;
   // program mode for the whole run - card texts read differently there
   program_mode: boolean;
-  // how hard the run is, 0 to MAX_DIFFICULTY (absent in older answers)
+  // how hard the run is, MIN_DIFFICULTY (story) to MAX_DIFFICULTY (absent in older answers)
   difficulty?: number;
   // the start of the run: a kit, then the AGI's deal
   kit_offer: StarterKit[] | null;
@@ -600,6 +600,8 @@ export interface StarterKit {
   name: string;
   blurb: string;
   cards: Card[];
+  // the kit a first run suggests (absent in older answers)
+  recommended?: boolean;
 }
 
 // One of the AGI's opening deals; `cards` is what taking it adds to the deck,
@@ -689,6 +691,7 @@ export function createRun(
   seed?: number,
   nemesis?: NemesisSpec | null,
   difficulty = 0,
+  firstRun = false,
 ): Promise<RunView> {
   return request<RunView>("/runs", {
     method: "POST",
@@ -699,6 +702,7 @@ export function createRun(
       program_mode: programMode,
       nemesis: nemesis ?? null,
       difficulty,
+      first_run: firstRun,
     }),
   }, SLOW_TIMEOUT_MS);
 }

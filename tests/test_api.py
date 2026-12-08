@@ -572,3 +572,11 @@ def test_buy_script_endpoint(monkeypatch) -> None:
     resp = client.post(f"/runs/{run_id}/shop/buy-script", json={"index": 0})
     assert resp.status_code == 200
     assert len(resp.json()["player"]["consumables"]) == 1
+
+
+def test_a_first_run_marks_the_suggested_kit_and_skips_the_deal() -> None:
+    run = client.post("/runs", json={"seed": 3, "first_run": True}).json()
+    assert [k["recommended"] for k in run["kit_offer"]].count(True) == 1
+
+    after = client.post(f"/runs/{run['run_id']}/kit", json={"kit_index": 0}).json()
+    assert after["kit_offer"] is None and after["agi_deals"] is None

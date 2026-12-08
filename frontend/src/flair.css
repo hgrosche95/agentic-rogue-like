@@ -659,6 +659,47 @@ button.is-primary:disabled {
   margin: 0.7rem 0 0;
 }
 
+/* who, how and how hard: folded away on a first run, the choices so far
+   in one line */
+.boot-panel .boot-customize {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem 1rem;
+  width: 100%;
+  min-height: 48px;
+  margin: 0;
+  padding: 0.7rem 1.2rem;
+  border: 0;
+  border-top: 1px dashed var(--line);
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--text);
+  text-align: left;
+  text-transform: none;
+}
+
+.boot-panel .boot-customize:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--accent) 6%, transparent);
+}
+
+.boot-panel .boot-customize-label {
+  font-family: var(--font-head);
+  font-size: 0.8rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.boot-panel .boot-customize-summary {
+  color: var(--text-dim);
+}
+
+.boot-panel .boot-options > .setting-picker {
+  border-top: 1px dashed var(--line);
+}
+
 @media (max-width: 640px) {
   .game.is-title .boot-panel .setting-picker {
     grid-template-columns: minmax(0, 1fr);

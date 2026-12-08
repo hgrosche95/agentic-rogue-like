@@ -574,6 +574,8 @@ class StarterKit(BaseModel):
     name: str
     blurb: str
     cards: list[Card]
+    # The kit a first run suggests (starts.BEGINNER_KIT).
+    recommended: bool = False
 
 
 class DealKind(StrEnum):
@@ -720,6 +722,9 @@ class RunState(BaseModel):
     # then the AGI's opening deal to take or turn down (starts.py).
     kit_offer: list[StarterKit] | None = None
     agi_deals: list[AgiDeal] | None = None
+    # The player's first run (the client says so): the kit offer suggests
+    # starts.BEGINNER_KIT and the AGI makes no opening deal (engine.choose_kit).
+    first_run: bool = False
     # Whether the AGI has offered its forged card yet (forge.py) - once per
     # run, as the first boss's reward.
     forge_offered: bool = False

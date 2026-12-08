@@ -32,6 +32,11 @@ from .models import (
 from .style import PlayStyle, card_styles
 
 KIT_CHOICES = 3
+# The kit a first run is sure to be offered, marked as the suggestion: one
+# idea that reads at a glance (infect, then hit harder), and above average
+# for both characters (balance-sim, story level, 2000 runs a kit: Dr. Chronos
+# 25%, the Vibe-Coder 29%; Daemon farm 17% / 21%).
+BEGINNER_KIT = "malware"
 DEAL_CHOICES = 3
 FORBIDDEN_MAX_HP = 5
 BRIBE_GOLD = 90
@@ -127,12 +132,25 @@ def _basics(deck: list[Card], card_type: CardType) -> list[Card]:
     ]
 
 
-def roll_kits(rng: random.Random, pool: list[Card]) -> list[StarterKit]:
+def roll_kits(rng: random.Random, pool: list[Card], first_run: bool = False) -> list[StarterKit]:
+    """KIT_CHOICES kits whose cards are all in `pool`. On a `first_run`
+    BEGINNER_KIT, if eligible, takes the last slot unless it is already in,
+    and is marked recommended. The same rng draws either way, so a first run
+    offers the same kits apart from that one slot."""
     by_name = {c.name: c for c in pool}
     eligible = [k for k in KITS if all(name in by_name for name in k.cards)]
     picked = rng.sample(eligible, min(KIT_CHOICES, len(eligible)))
+    beginner = next((k for k in eligible if k.id == BEGINNER_KIT), None)
+    if first_run and beginner is not None and beginner not in picked:
+        picked[-1] = beginner
     return [
-        StarterKit(id=k.id, name=k.name, blurb=k.blurb, cards=[by_name[n] for n in k.cards])
+        StarterKit(
+            id=k.id,
+            name=k.name,
+            blurb=k.blurb,
+            cards=[by_name[n] for n in k.cards],
+            recommended=first_run and k.id == BEGINNER_KIT,
+        )
         for k in picked
     ]
 

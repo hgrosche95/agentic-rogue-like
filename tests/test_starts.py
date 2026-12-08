@@ -1,5 +1,6 @@
 from agentic_rogue_like.engine import choose_deal, choose_kit, new_run
 from agentic_rogue_like.models import Character, DealKind, Rarity
+from agentic_rogue_like.starts import BEGINNER_KIT
 
 
 def _at_kit(seed: int = 3, **kwargs):
@@ -177,3 +178,33 @@ def test_api_deals_name_their_cards_for_hover_previews() -> None:
                 assert card["name"].rstrip("+") in deal["description"]
             if deal["kind"] == "hotfix":
                 assert all(c["upgraded"] for c in deal["mentions"])
+
+
+def _seed_without_the_beginner_kit() -> int:
+    return next(s for s in range(100) if all(k.id != BEGINNER_KIT for k in new_run(s).kit_offer))
+
+
+def test_a_first_run_is_offered_the_beginner_kit_as_the_suggestion() -> None:
+    seed = _seed_without_the_beginner_kit()
+    usual = new_run(seed).kit_offer
+    first = new_run(seed, first_run=True).kit_offer
+
+    assert [k.id for k in first] == [k.id for k in usual[:-1]] + [BEGINNER_KIT]
+    assert [k.recommended for k in first] == [False, False, True]
+    assert not any(k.recommended for k in usual)
+
+
+def test_a_first_run_offered_the_beginner_kit_anyway_keeps_its_offer() -> None:
+    seed = next(s for s in range(100) if any(k.id == BEGINNER_KIT for k in new_run(s).kit_offer))
+    usual = new_run(seed).kit_offer
+    first = new_run(seed, first_run=True).kit_offer
+
+    assert [k.id for k in first] == [k.id for k in usual]
+    assert [k.recommended for k in first] == [k.id == BEGINNER_KIT for k in usual]
+
+
+def test_a_first_run_skips_the_agis_opening_deal() -> None:
+    run = new_run(3, first_run=True)
+    choose_kit(run, 0)
+    assert run.kit_offer is None and run.agi_deals is None
+    assert run.status.value == "ongoing"
