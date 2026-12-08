@@ -134,6 +134,7 @@ def new_run(
     program_mode: bool = False,
     difficulty: int = 0,
     nemesis: NemesisSpec | None = None,
+    first_run: bool = False,
 ) -> RunState:
     """`program_mode`: the field runs as a program (combat.run_program) for
     the whole run, and rewards offer control flow cards.
@@ -145,7 +146,10 @@ def new_run(
     enemies.MAX_DIFFICULTY (enemies.clamp_difficulty) - out-of-range values
     are clamped, not rejected. It sets the enemies' strength in
     enemies.escalate and shrinks the between-acts heal (act_heal_percent);
-    the run's own budgets and rng are untouched."""
+    the run's own budgets and rng are untouched.
+
+    `first_run`: the player's first run - the kit offer suggests
+    starts.BEGINNER_KIT, and the AGI makes no opening deal (choose_kit)."""
     hero = CHARACTERS[character]
     player = PlayerState(
         character=character,
@@ -166,18 +170,20 @@ def new_run(
         difficulty=clamp_difficulty(difficulty),
         voice=fallback_voice(),
         nemesis=valid_nemesis(nemesis),
+        first_run=first_run,
     )
     # No artifact at the start - the first one comes from an elite. The
     # starter kits (starts.py) get their own rng, so offering them doesn't
     # shift the run rng's sequence (enemies, events, rewards); the AGI's deal
     # follows once a kit is in the deck (choose_kit).
-    run.kit_offer = roll_kits(random.Random(f"{seed}-kits"), reward_pool(run))
+    run.kit_offer = roll_kits(random.Random(f"{seed}-kits"), reward_pool(run), first_run)
     begin(run)
     return run
 
 
 def choose_kit(run: RunState, index: int) -> None:
-    """Swap kit `index` into the starter deck, then roll the AGI's deals.
+    """Swap kit `index` into the starter deck, then roll the AGI's deals -
+    except on a first run, which has enough to learn without them.
 
     Raises ValueError if no kit is offered, the artifact comes first, or the
     index is out of range.
@@ -196,7 +202,8 @@ def choose_kit(run: RunState, index: int) -> None:
         f"replace {', '.join(c.name for c in removed)}."
     )
     run.kit_offer = None
-    run.agi_deals = roll_deals(random.Random(f"{run.seed}-deals"), run.player, reward_pool(run))
+    if not run.first_run:
+        run.agi_deals = roll_deals(random.Random(f"{run.seed}-deals"), run.player, reward_pool(run))
 
 
 def choose_deal(run: RunState, index: int | None) -> None:

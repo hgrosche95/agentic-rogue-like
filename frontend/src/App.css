@@ -1786,6 +1786,31 @@ button.is-primary:hover:not(:disabled),
   color: var(--gold);
 }
 
+.kit-badge {
+  display: inline-block;
+  margin-left: 0.5rem;
+  padding: 1px 6px;
+  border-radius: 4px;
+  vertical-align: middle;
+  font-family: var(--font-body);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--on-accent);
+  background: var(--safe);
+}
+
+.kit-agi-note {
+  max-width: 40rem;
+  margin: 0;
+  color: var(--text-dim);
+}
+
+.kit-agi-note > span {
+  color: var(--ai-red);
+}
+
 .kit-blurb {
   min-height: 2.6em;
   font-size: 0.9rem;

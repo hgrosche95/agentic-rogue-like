@@ -89,7 +89,7 @@ import { RestScreen } from "./components/RestScreen";
 import { RewardScreen } from "./components/RewardScreen";
 import { ModePicker } from "./components/ModePicker";
 import { DifficultyPicker } from "./components/DifficultyPicker";
-import { rememberDifficulty, storedDifficulty } from "./difficulty";
+import { rememberDifficulty, STORY_DIFFICULTY, storedDifficulty } from "./difficulty";
 import { SettingPicker } from "./components/SettingPicker";
 import { DealScreen, KitScreen } from "./components/StartScreens";
 import { ShopScreen } from "./components/ShopScreen";
@@ -154,9 +154,15 @@ function App() {
   const [selectedSetting, setSelectedSetting] = useState(FALLBACK_SETTINGS[0]);
   const [characters, setCharacters] = useState<CharacterView[]>(FALLBACK_CHARACTERS);
   const [selectedCharacter, setSelectedCharacter] = useState<Character>("chronos");
+  // A first fight played (its coach marks seen) ends the first run as far as
+  // the title screen cares. Until then it asks only for a world: who travels,
+  // the mode and the threat level wait behind "Customize run", the server
+  // suggests a starter kit and holds back the AGI's opening deal.
+  const [isFirstRun] = useState(() => !hasSeenTutorial("classic") && !hasSeenTutorial("program"));
+  const [isCustomizing, setIsCustomizing] = useState(!isFirstRun);
   // program mode is the game's own idea - it starts selected once a first
   // fight has been played; a newcomer starts on the plainer classic table
-  const [programMode, setProgramMode] = useState(() => hasSeenTutorial("classic") || hasSeenTutorial("program"));
+  const [programMode, setProgramMode] = useState(!isFirstRun);
   const [difficulty, setDifficulty] = useState(storedDifficulty);
   const [isMapOpen, setIsMapOpen] = useState(false);
   // Hovering a room on the map previews it in the next-jump panel.
@@ -373,38 +379,63 @@ function App() {
         <p className="title-tagline">A deckbuilder: hack your way down into a rogue AGI's code</p>
         {/* the run's settings, as one console: who, where, how */}
         <section className="boot-panel" aria-label="Run setup">
-          <CharacterPicker
-            characters={characters}
-            selected={selectedCharacter}
-            onSelect={(character) => {
-              sfx.play("select");
-              setSelectedCharacter(character);
-            }}
-            disabled={isLoading}
-          />
           <SettingPicker
             settings={settings}
             selected={selectedSetting}
             onSelect={setSelectedSetting}
             disabled={isLoading}
           />
-          <ModePicker
-            program={programMode}
-            onSelect={(program) => {
-              sfx.play("select");
-              setProgramMode(program);
+          <button
+            type="button"
+            className="boot-customize"
+            aria-expanded={isCustomizing}
+            aria-controls="run-options"
+            onClick={() => {
+              sfx.play("click");
+              setIsCustomizing(!isCustomizing);
             }}
-            disabled={isLoading}
-          />
-          <DifficultyPicker
-            level={difficulty}
-            onSelect={(level) => {
-              sfx.play("select");
-              setDifficulty(level);
-              rememberDifficulty(level);
-            }}
-            disabled={isLoading}
-          />
+          >
+            <span className="boot-customize-label">
+              Customize run <span aria-hidden="true">{isCustomizing ? "▾" : "▸"}</span>
+            </span>
+            <span className="boot-customize-summary">
+              {[
+                characters.find((hero) => hero.id === selectedCharacter)?.name ?? selectedCharacter,
+                programMode ? "Program" : "Classic",
+                difficulty === STORY_DIFFICULTY ? "Story" : `Threat ${difficulty}`,
+              ].join(" · ")}
+            </span>
+          </button>
+          {isCustomizing && (
+            <div id="run-options" className="boot-options">
+              <CharacterPicker
+                characters={characters}
+                selected={selectedCharacter}
+                onSelect={(character) => {
+                  sfx.play("select");
+                  setSelectedCharacter(character);
+                }}
+                disabled={isLoading}
+              />
+              <ModePicker
+                program={programMode}
+                onSelect={(program) => {
+                  sfx.play("select");
+                  setProgramMode(program);
+                }}
+                disabled={isLoading}
+              />
+              <DifficultyPicker
+                level={difficulty}
+                onSelect={(level) => {
+                  sfx.play("select");
+                  setDifficulty(level);
+                  rememberDifficulty(level);
+                }}
+                disabled={isLoading}
+              />
+            </div>
+          )}
         </section>
         {waitingNemesis && <NemesisHint nemesis={waitingNemesis} setting={selectedSetting} />}
         <button
@@ -422,6 +453,7 @@ function App() {
                   undefined,
                   waitingNemesis,
                   difficulty,
+                  isFirstRun,
                 );
                 clearNemesis();
                 return next;

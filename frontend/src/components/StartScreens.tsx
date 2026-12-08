@@ -22,6 +22,8 @@ export function KitScreen({
   useEffect(() => {
     sfx.play("reward_open");
   }, []);
+  // only a first run's offer suggests a kit - and skips the AGI's deal
+  const firstRun = offer.some((kit) => kit.recommended);
 
   return (
     <div className="reward-screen kit-screen">
@@ -41,7 +43,10 @@ export function KitScreen({
               onPick(index);
             }}
           >
-            <span className="kit-name">{kit.name}</span>
+            <span className="kit-name">
+              {kit.name}
+              {kit.recommended && <span className="kit-badge">Good for your first run</span>}
+            </span>
             <span className="kit-blurb">
               <RichText text={kit.blurb} />
             </span>
@@ -55,6 +60,11 @@ export function KitScreen({
           </button>
         ))}
       </div>
+      {firstRun && (
+        <p className="kit-agi-note">
+          <span>The AGI is watching.</span> From your second run on it will offer you a deal before you start.
+        </p>
+      )}
     </div>
   );
 }

@@ -556,6 +556,9 @@ class NewRunRequest(BaseModel):
     # valid, fightable enemy is dropped without an error - a stale or tampered
     # value in the browser must never keep a run from starting.
     nemesis: NemesisSpec | None = None
+    # The player's first run, as the client knows it: a suggested starter kit
+    # and no opening deal from the AGI (engine.new_run).
+    first_run: bool = False
 
     @field_validator("nemesis", mode="wrap")
     @classmethod
@@ -648,11 +651,18 @@ class StarterKitView(BaseModel):
     name: str
     blurb: str
     cards: list[CardView]
+    recommended: bool = False
 
     @classmethod
     def of(cls, kit: StarterKit) -> StarterKitView:
         cards = [CardView.of(c) for c in kit.cards]
-        return cls(id=kit.id, name=kit.name, blurb=kit.blurb, cards=cards)
+        return cls(
+            id=kit.id,
+            name=kit.name,
+            blurb=kit.blurb,
+            cards=cards,
+            recommended=kit.recommended,
+        )
 
 
 class AgiDealView(BaseModel):
@@ -984,6 +994,7 @@ def create_run(request: NewRunRequest) -> RunView:
         program_mode=request.program_mode,
         difficulty=request.difficulty,
         nemesis=request.nemesis,
+        first_run=request.first_run,
     )
     run_id = create_session(run, random.Random(seed))
     session = get_session(run_id)
