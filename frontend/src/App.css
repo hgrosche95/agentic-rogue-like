@@ -4081,8 +4081,11 @@ body > .card-flight {
   }
 }
 
+/* backwards, not both: held after the end, the last frame's filter would
+   keep the whole panel - and the 60 fps scene in it - in a filter pass for
+   the rest of the fight */
 .combat-panel {
-  animation: combat-enter 0.5s steps(5, jump-start) 0.15s both;
+  animation: combat-enter 0.5s steps(5, jump-start) 0.15s backwards;
 }
 
 @keyframes combat-enter {

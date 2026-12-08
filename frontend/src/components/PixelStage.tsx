@@ -4,6 +4,11 @@ import { PixelScene } from "../pixel/scene";
 import { tempoSpeed } from "../tempo";
 
 const STEP_MS = 1000 / 60;
+// With no event playing the scene only breathes - its ambient motion moves
+// at 12-15 Hz anyway - so it is drawn and blitted every second simulation
+// step then (30 fps), half the GPU uploads of the big display canvas.
+// Events still draw every step.
+const IDLE_DRAW_STEPS = 2;
 
 // Hosts a PixelScene: runs its fixed 60 Hz simulation, and blits its
 // WIDTH x HEIGHT frame onto a display canvas.
@@ -66,7 +71,15 @@ export function PixelStage({
     if (!canvas || !ctx) return;
     let raf = 0;
     let last = performance.now();
+    let undrawn = 0;
     let acc = 0;
+    // Off screen (scrolled away, the phone layout's other half) the
+    // simulation keeps its time - fights wait on it - but nothing is drawn.
+    let visible = true;
+    const observer = new IntersectionObserver((entries) => {
+      visible = entries.some((e) => e.isIntersecting);
+    });
+    observer.observe(canvas);
     const frame = (now: number) => {
       acc += Math.min(now - last, 250) * (followTempo && scene.animating ? tempoSpeed() : 1);
       last = now;
@@ -77,6 +90,17 @@ export function PixelStage({
         steps++;
       }
       if (steps === 8) acc = 0;
+      undrawn += steps;
+      // nothing stepped, nothing new to show
+      const busy = scene.animating || scene.shakeX !== 0 || scene.shakeY !== 0;
+      const due = undrawn > 0 && (busy || undrawn >= IDLE_DRAW_STEPS);
+      if (!visible || !due) {
+        raf = requestAnimationFrame(frame);
+        return;
+      }
+      // idle, a frame that brought two steps after one that brought none
+      // leaves one over - kept, or the pace sinks from 30 to ~24 fps
+      undrawn = busy ? 0 : Math.min(undrawn - IDLE_DRAW_STEPS, 1);
       scene.draw();
       const w = canvas.width;
       const h = canvas.height;
@@ -88,7 +112,10 @@ export function PixelStage({
       raf = requestAnimationFrame(frame);
     };
     raf = requestAnimationFrame(frame);
-    return () => cancelAnimationFrame(raf);
+    return () => {
+      cancelAnimationFrame(raf);
+      observer.disconnect();
+    };
   }, [scene, followTempo]);
 
   const dpr = typeof window === "undefined" ? 1 : window.devicePixelRatio || 1;

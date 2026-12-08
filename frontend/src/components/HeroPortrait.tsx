@@ -12,7 +12,7 @@ const TOP = FLOOR - 44;
 // The hero's portrait in the HUD: their head, copied live out of the arena
 // scene every frame - so it breathes, types, takes hits (the white flash)
 // and wears the scene's light just as the figure does. Copying is a single
-// 22 x 22 drawImage, cheap enough for every frame.
+// 22 x 22 drawImage, and only done when the scene has drawn a new frame.
 export function HeroPortrait({ arena }: { arena: RefObject<ArenaHandle | null> }) {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
@@ -20,9 +20,11 @@ export function HeroPortrait({ arena }: { arena: RefObject<ArenaHandle | null> }
     if (!ctx) return;
     ctx.imageSmoothingEnabled = false;
     let raf = 0;
+    let copied = -1;
     const frame = () => {
       const scene = arena.current?.scene();
-      if (scene) {
+      if (scene && scene.drawn !== copied) {
+        copied = scene.drawn;
         ctx.clearRect(0, 0, SIZE, SIZE);
         ctx.drawImage(scene.canvas, LEFT, TOP, SIZE, SIZE, 0, 0, SIZE, SIZE);
       }

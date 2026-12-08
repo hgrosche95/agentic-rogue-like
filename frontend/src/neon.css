@@ -844,9 +844,10 @@ body > .card-drag.type-batch {
 }
 
 /* ---------- windows and artifacts ---------- */
+/* no backdrop blur: under it the scene keeps animating, and a blur over
+   the whole screen is recomputed every frame - a darker veil instead */
 .overlay-backdrop {
-  background: rgba(5, 5, 15, 0.8);
-  backdrop-filter: blur(3px);
+  background: rgba(5, 5, 15, 0.86);
 }
 
 .artifact-card {
@@ -1317,7 +1318,6 @@ button.field-slot.is-queued:hover:not(:disabled) {
   box-shadow:
     0 0 18px color-mix(in srgb, var(--accent) 25%, transparent),
     0 8px 24px rgba(0, 0, 0, 0.5);
-  backdrop-filter: blur(6px);
 }
 
 /* the coach marks sit in the arena, which sets the pixel font */

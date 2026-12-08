@@ -154,6 +154,9 @@ export class PixelScene {
   private reducedMotion: boolean;
 
   private tick = 0;
+  // counts draw() calls, so a copy of the frame (the HUD portrait) can tell
+  // whether there is anything new to copy
+  drawn = 0;
   shakeX = 0;
   shakeY = 0;
   private shake = 0;
@@ -919,6 +922,7 @@ export class PixelScene {
   }
 
   draw() {
+    this.drawn++;
     const ctx = this.ctx;
     const t = this.tick;
     ctx.drawImage(this.bg, 0, 0);

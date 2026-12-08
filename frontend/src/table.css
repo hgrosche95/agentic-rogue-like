@@ -149,8 +149,8 @@
   /* the rail on the floor: glass, like the classic stack */
   .combat-panel.is-program .field-zone {
     border-radius: 16px;
-    background: rgba(8, 8, 26, 0.6);
-    backdrop-filter: blur(4px);
+    /* no backdrop blur over the animating scene - see juice.css */
+    background: rgba(8, 8, 26, 0.72);
   }
 
   /* the floor from the scene's floor line, behind the rail - the seam
