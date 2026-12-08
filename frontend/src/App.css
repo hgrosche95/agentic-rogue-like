@@ -3029,6 +3029,11 @@ button.is-primary:hover:not(:disabled),
   color: var(--boost);
 }
 
+/* nothing to come out yet (a finisher on an empty field): grey, not broken */
+.card-readout.is-zero b {
+  color: var(--text-dim);
+}
+
 .card-readout.is-boosted b {
   color: var(--boost);
 }
@@ -4714,6 +4719,12 @@ body > .field-slot.card-drag {
   position: fixed;
   z-index: 28;
   pointer-events: none;
+}
+
+/* a first-time hint about a window (a shop, a safehouse): over it */
+.coach-ring.is-raised,
+.coach-bubble.is-raised {
+  z-index: 32;
 }
 
 .coach-ring {

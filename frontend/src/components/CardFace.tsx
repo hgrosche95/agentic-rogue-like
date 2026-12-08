@@ -388,6 +388,7 @@ export function CardFace({
   const description = strip(useCardText(card));
   const before = strip(useCardText(changedFrom ?? card));
   const unit = unitOf(card.type);
+  const finisher = card.type === "final_strike";
   const line = typeLine(card, useContext(ProgramModeContext));
   // Prefetch draws every 2nd turn, Prefetch+ every turn (combat.cards_per_turn)
   const base = STAT[card.type];
@@ -436,7 +437,12 @@ export function CardFace({
       {/* the number the card comes out with: in a fight its real value
           (ATK and the slot included), elsewhere its own */}
       {!onField && unit && (readout || card.value > 0) && (
-        <div className={`card-readout${readout?.boosted ? " is-boosted" : ""}${readout ? "" : " is-base"}`}>
+        <div
+          className={`card-readout${readout?.boosted ? " is-boosted" : ""}${readout ? "" : " is-base"}${readout?.value === 0 ? " is-zero" : ""}`}
+          // a finisher's number is per permanent it destroys - its 0 on an
+          // empty field would otherwise read like a broken card
+          title={finisher ? `${card.value} damage for each permanent on the field` : undefined}
+        >
           <span className="card-readout-icon">
             <CardTypeIcon type={card.type} />
           </span>

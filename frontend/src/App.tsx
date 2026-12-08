@@ -92,6 +92,7 @@ import { DifficultyPicker } from "./components/DifficultyPicker";
 import { rememberDifficulty, STORY_DIFFICULTY, storedDifficulty } from "./difficulty";
 import { SettingPicker } from "./components/SettingPicker";
 import { DealScreen, KitScreen } from "./components/StartScreens";
+import { FirstTimeHints } from "./components/FirstTimeHints";
 import { ShopScreen } from "./components/ShopScreen";
 import { TitleBackdrop } from "./components/TitleBackdrop";
 import { Tooltips } from "./components/RichText";
@@ -758,6 +759,37 @@ function App() {
         </Overlay>
       )}
       </OverlayStage>
+      {/* what the map and its rooms show for the first time, explained once
+          (the fight's own are CombatPanel's) */}
+      {!combat && ongoing && !eventResult && (
+        <FirstTimeHints
+          raised={Boolean(run.shop || run.rest)}
+          hints={[
+            {
+              id: "map",
+              when: (needsEnter || canJump) && !slainCombat,
+              target: ".dungeon-map",
+              title: "The call stack",
+              text: "Pick your way down, one room at a time. Elites hit harder but leave an artifact behind; safehouses let you heal; the black market sells cards.",
+            },
+            {
+              id: "shop",
+              when: Boolean(run.shop),
+              target: ".shop-credits",
+              clear: ".shop-screen h2",
+              title: "The black market",
+              text: "Credits come from won fights and passed AGI tests. Spend them on cards and artifacts - or delete a weak card from your deck. What you don't spend stays with you.",
+            },
+            {
+              id: "rest",
+              when: Boolean(run.rest),
+              target: ".rest-options",
+              title: "A safehouse",
+              text: "Pick one: heal, upgrade a card for good, or delete one. A thinner deck draws your best cards more often.",
+            },
+          ]}
+        />
+      )}
 
       {inCombat && isMapOpen && (
         <Overlay label="Call stack" onClose={() => setIsMapOpen(false)} className="is-wide">
