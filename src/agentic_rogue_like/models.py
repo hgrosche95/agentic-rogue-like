@@ -675,11 +675,12 @@ class RunStats(BaseModel):
 
 class RunState(BaseModel):
     seed: int
-    # What the run was asked to be worth: 0 <= difficulty <=
-    # enemies.MAX_DIFFICULTY, clamped on the way in (enemies.clamp_difficulty).
-    # Every step above 0 gives enemies 8% more HP and attack
-    # (enemies.escalate) and, from step 3 on, the between-act recovery drops to
-    # 25% (engine.act_heal_percent).
+    # What the run was asked to be worth: enemies.MIN_DIFFICULTY (the story
+    # level, -1) <= difficulty <= enemies.MAX_DIFFICULTY, clamped on the way
+    # in (enemies.clamp_difficulty). It sets the enemies' share of their HP
+    # and attack (enemies.difficulty_percent, applied in enemies.escalate)
+    # and, from step 3 on, the between-act recovery drops to 25%
+    # (engine.act_heal_percent).
     difficulty: int = 0
     # Which map of the run the player is on - beating an act's boss opens
     # the next one (see engine.advance_act), beating the last one wins.

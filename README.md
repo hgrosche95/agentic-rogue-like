@@ -365,6 +365,33 @@ nicht mitgewachsen.
 Die Bots wählen Karten stur nach Seltenheit bzw. zufällig; wer gezielt
 auf eine Strategie baut, sollte deutlich öfter gewinnen.
 
+### Schwierigkeitsstufen
+
+Vor dem Run wählt man eine Bedrohungsstufe (`RunState.difficulty`, im
+Frontend unter dem Modus). `enemies.difficulty_percent` legt fest, mit
+wie viel Prozent ihrer HP und ihres Angriffs die Gegner antreten.
+`enemies.escalate` rechnet das nach der Erzeugung auf, die Budgets des
+Encounter-Agents bleiben also unberührt. Ab Stufe 3 heilt der Aktwechsel
+nur noch 25 % statt 40 %. Run-Siegquote mit dem Smart-Bot
+(`balance-sim --difficulty N`, 3000 Runs):
+
+| Stufe | Gegnerstärke | Dr. Chronos | Vibe-Coder |
+| --- | --- | --- | --- |
+| Story (−1) | 70 % | 26 % | 21 % |
+| 0 (Standard) | 83 % | 9 % | 10 % |
+| 1 | 91 % | 5 % | 5 % |
+| 2 | 99 % | 2 % | 3 % |
+| 3 | 107 % | 1 % | 1 % |
+| 5 | 123 % | 0 % | 0 % |
+
+Story ist die Voreinstellung, solange in einem Browser noch keine Stufe
+gewählt wurde. Stufe 0 lief früher mit voller Gegnerstärke. Drei
+Designänderungen haben dort die Run-Siegquote von 13 % auf 2 % gesenkt:
+Artefakte nur noch nach Elites und Bossen (#79, 13 → 7 %), schwächere
+Start-Permanente (#81, → 4 %) und kein Artefakt mehr zum Start (#85,
+→ 2 %). Die Grundstärke von 83 % bringt Stufe 0 zurück auf das Ziel von
+rund 9 %.
+
 ## Gegner-Movesets
 
 Jeder Gegner hat ein Moveset (`Enemy.moves`, `models.EnemyMove`): eine

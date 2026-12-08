@@ -488,7 +488,11 @@ def test_create_run_difficulty_stored() -> None:
 
 def test_create_run_difficulty_clamped() -> None:
     assert _stored_difficulty({"seed": 1, "difficulty": 9}) == 5
-    assert _stored_difficulty({"seed": 1, "difficulty": -4}) == 0
+    assert _stored_difficulty({"seed": 1, "difficulty": -4}) == -1
+
+
+def test_create_run_story_difficulty() -> None:
+    assert _stored_difficulty({"seed": 1, "difficulty": -1}) == -1
 
 
 def _api_combat_run(seed: int = 3) -> str:

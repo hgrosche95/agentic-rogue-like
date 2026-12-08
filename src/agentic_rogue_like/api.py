@@ -510,7 +510,7 @@ class RunView(BaseModel):
     # Program mode for the whole run (combat.run_program) - card texts and
     # previews read differently there, also outside a fight.
     program_mode: bool
-    # How hard the run is: 0 <= difficulty <= enemies.MAX_DIFFICULTY.
+    # How hard the run is: enemies.MIN_DIFFICULTY <= difficulty <= enemies.MAX_DIFFICULTY.
     difficulty: int = 0
     pending_event: PendingEventView | None
     pending_combat: PendingCombatView | None
@@ -548,7 +548,8 @@ class NewRunRequest(BaseModel):
     character: Character = Character.CHRONOS
     # Run the field as a program (combat.run_program) instead of classic play.
     program_mode: bool = False
-    # How hard the run should be: 0 <= difficulty <= enemies.MAX_DIFFICULTY.
+    # How hard the run should be: enemies.MIN_DIFFICULTY <= difficulty <=
+    # enemies.MAX_DIFFICULTY (-1 is the story level).
     difficulty: int = 0
     # The enemy that killed the player last run, kept by the client: it
     # returns as the first elite of act 1 (nemesis.py). Anything that isn't a
@@ -585,7 +586,7 @@ class NewRunRequest(BaseModel):
     @field_validator("difficulty")
     @classmethod
     def _difficulty_is_in_range(cls, value: int) -> int:
-        """Clamped to 0..enemies.MAX_DIFFICULTY instead of rejected, unlike
+        """Clamped to enemies.MIN_DIFFICULTY..MAX_DIFFICULTY instead of rejected, unlike
         `setting` above: a stray 9 or -4 should harden or soften the run, not
         fail the request (see enemies.clamp_difficulty's docstring). A
         non-number is still a 422 - clamping is about range, not type."""
