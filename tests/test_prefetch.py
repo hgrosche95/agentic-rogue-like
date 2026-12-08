@@ -1,5 +1,7 @@
 import random
 import threading
+import time
+from concurrent.futures import Future
 
 import pytest
 from fastapi.testclient import TestClient
@@ -268,3 +270,29 @@ def test_a_slow_event_falls_back_to_the_static_pool(agent_enabled, monkeypatch) 
         assert event.description != PREFETCHED_EVENT_TEXT
     finally:
         release.set()
+
+
+def test_the_acts_first_fight_waits_for_a_pack_still_being_written(monkeypatch) -> None:
+    pack = _act_pack("dungeon", 1)
+    future: Future[ActPack] = Future()
+    threading.Timer(0.05, future.set_result, args=[pack]).start()
+    cache = prefetch.Prefetch()
+    cache.act_packs[1] = future
+
+    assert cache.act_pack(1)() is pack
+
+
+def test_a_pack_too_slow_costs_one_wait_at_most(monkeypatch) -> None:
+    monkeypatch.setattr(prefetch, "ACT_PACK_FIRST_WAIT_SECONDS", 0.05)
+    cache = prefetch.Prefetch()
+    cache.act_packs[1] = Future()  # never done
+    getter = cache.act_pack(1)
+
+    started = time.monotonic()
+    assert getter() is None  # the first fight waited, then the static pool
+    # (the Windows clock ticks in ~16 ms steps, so no exact lower bound)
+    assert time.monotonic() - started >= 0.03
+    monkeypatch.setattr(prefetch, "ACT_PACK_FIRST_WAIT_SECONDS", 5.0)
+    started = time.monotonic()
+    assert getter() is None  # later fights don't wait at all
+    assert time.monotonic() - started < 0.5
