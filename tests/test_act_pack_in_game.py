@@ -177,7 +177,10 @@ def test_a_failed_pack_call_falls_back_through_prefetch(agent_enabled, monkeypat
     )
 
 
-def test_a_pack_still_running_is_not_waited_for(agent_enabled) -> None:
+def test_a_pack_still_running_is_waited_for_only_briefly(agent_enabled, monkeypatch) -> None:
+    # The act's first fight waits ACT_PACK_FIRST_WAIT_SECONDS (test_prefetch
+    # covers how long and how often), then plays from the static pool.
+    monkeypatch.setattr(prefetch, "ACT_PACK_FIRST_WAIT_SECONDS", 0.01)
     cache = prefetch.Prefetch()
     cache.act_packs[1] = Future()  # never finishes
 
