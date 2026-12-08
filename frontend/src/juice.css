@@ -501,8 +501,9 @@
   .combat-panel > .arena-wrap > .vs-hud {
     top: 14px;
     width: 300px;
-    background: rgba(12, 12, 32, 0.74);
-    backdrop-filter: blur(6px);
+    /* denser instead of blurred: the scene under the plate redraws at
+       60 fps, so a backdrop blur would be recomputed every frame */
+    background: rgba(12, 12, 32, 0.86);
   }
 
   .combat-panel > .arena-wrap > .vs-hud.is-player {
@@ -521,8 +522,7 @@
   }
 
   .combat-panel .field-zone {
-    background: rgba(8, 8, 26, 0.55);
-    backdrop-filter: blur(4px);
+    background: rgba(8, 8, 26, 0.68);
     border-color: color-mix(in srgb, var(--cyan) 35%, var(--line-strong));
     box-shadow: 0 24px 40px -24px #000;
   }

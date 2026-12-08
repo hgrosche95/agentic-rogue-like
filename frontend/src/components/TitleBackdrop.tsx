@@ -60,9 +60,20 @@ export function TitleBackdrop() {
     });
     observer.observe(canvas);
     if (reduced) return () => observer.disconnect();
-    const timer = window.setInterval(draw, 1000 / FPS);
+    // rAF, throttled to FPS: lines up with the screen's own frames and stops
+    // by itself in a background tab, where a timer would keep drawing
+    let raf = 0;
+    let last = 0;
+    const frame = (now: number) => {
+      if (now - last >= 1000 / FPS - 2) {
+        last = now;
+        draw();
+      }
+      raf = requestAnimationFrame(frame);
+    };
+    raf = requestAnimationFrame(frame);
     return () => {
-      window.clearInterval(timer);
+      cancelAnimationFrame(raf);
       observer.disconnect();
     };
   }, []);

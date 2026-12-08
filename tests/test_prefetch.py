@@ -1,3 +1,4 @@
+import random
 import threading
 
 import pytest
@@ -225,3 +226,45 @@ def test_nothing_is_prefetched_when_the_agent_is_disabled(monkeypatch) -> None:
     assert session.prefetch.enemies == {}
     assert session.prefetch.act_packs == {}
     assert session.prefetch.flavors == {}
+
+
+def test_a_slow_narration_does_not_hold_up_the_room(agent_enabled, monkeypatch) -> None:
+    release = threading.Event()
+
+    def _slow_narrate(setting, situation):
+        release.wait(5)
+        return f"themed: {situation}"
+
+    monkeypatch.setattr(prefetch, "narrate", _slow_narrate)
+    monkeypatch.setattr(prefetch, "NARRATION_WAIT_SECONDS", 0.05)
+    cache = prefetch.Prefetch()
+    try:
+        # not back in time: the room gets its plain line ...
+        assert cache.narrator("dungeon", "a quiet camp") is None
+        # ... and the line, once back, goes to the next room of that kind
+        release.set()
+        assert cache.narrator("dungeon", "a quiet camp") == "themed: a quiet camp"
+    finally:
+        release.set()
+
+
+def test_a_slow_event_falls_back_to_the_static_pool(agent_enabled, monkeypatch) -> None:
+    release = threading.Event()
+
+    def _slow_event(setting):
+        release.wait(5)
+        return _prefetched_event(setting)
+
+    monkeypatch.setattr(prefetch, "generate_valid_event", _slow_event)
+    monkeypatch.setattr(prefetch, "EVENT_WAIT_SECONDS", 0.05)
+    run = new_run(seed=14)
+    cache = prefetch.Prefetch()
+    try:
+        cache.warm(run)
+        event, written_by_agent = event_agent.event_for_room(
+            random.Random(1), run.setting, cache.take_event("1-1")
+        )
+        assert not written_by_agent
+        assert event.description != PREFETCHED_EVENT_TEXT
+    finally:
+        release.set()

@@ -29,6 +29,7 @@ from __future__ import annotations
 import os
 from collections.abc import Callable
 from concurrent.futures import Future, ThreadPoolExecutor
+from concurrent.futures import TimeoutError as FutureTimeout
 from dataclasses import dataclass, field
 
 from .agent.act_pack import ActPack, generate_act_pack
@@ -47,6 +48,14 @@ from .style import agent_hint
 # Shared by all runs. The work is waiting on HTTP, not CPU, so a handful of
 # threads is plenty for a hobby deployment.
 _executor = ThreadPoolExecutor(max_workers=8, thread_name_prefix="prefetch")
+
+# How long entering a room may wait for content still being generated. Past
+# that the room plays with its fallback - a narration is only flavor, so it
+# gets little; an event is the room itself, so a bit more. A boss is not
+# capped: it is rare, its fight is the act's peak, and the long walk to it
+# has nearly always finished the call.
+NARRATION_WAIT_SECONDS = 1.5
+EVENT_WAIT_SECONDS = 4.0
 
 
 def _situations(node_type: NodeType) -> list[str]:
@@ -167,9 +176,13 @@ class Prefetch:
         self.events.clear()
 
     def take_event(self, node_id: str) -> Callable[[], GameEvent] | None:
-        """The prefetched event for `node_id` as a blocking getter, or None if none was started."""
+        """The prefetched event for `node_id` as a getter that waits at most
+        EVENT_WAIT_SECONDS - then raises, and event_for_room() falls back to
+        the static pool - or None if none was started."""
         future = self.events.pop(node_id, None)
-        return None if future is None else future.result
+        if future is None:
+            return None
+        return lambda: future.result(timeout=EVENT_WAIT_SECONDS)
 
     def take_enemy(self, node_id: str) -> Callable[[], Enemy] | None:
         """The prefetched enemy for `node_id` as a blocking getter, or None if none was started."""
@@ -190,8 +203,15 @@ class Prefetch:
         return ready
 
     def narrator(self, setting: str, situation: str) -> str | None:
-        """Drop-in for narrate(): uses (and uses up) a prefetched line, else calls live."""
+        """Drop-in for narrate(): uses (and uses up) a prefetched line, else
+        starts one. Waits at most NARRATION_WAIT_SECONDS; a line not back by
+        then gives None (the room's plain text) and is kept for the next room
+        of the same kind instead."""
         future = self.flavors.pop(situation, None)
         if future is None:
-            return narrate(setting, situation)
-        return future.result()
+            future = _executor.submit(narrate, setting, situation)
+        try:
+            return future.result(timeout=NARRATION_WAIT_SECONDS)
+        except FutureTimeout:
+            self.flavors[situation] = future
+            return None

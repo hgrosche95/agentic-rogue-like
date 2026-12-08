@@ -36,5 +36,21 @@ export default defineConfig(({ mode }) => {
   ).replace(/\/+$/, '')
   return {
     plugins: [react(), apiWarmup(apiBase)],
+    build: {
+      // Never inline fonts as data: URLs. Small ones would otherwise land
+      // in the render-blocking CSS - every unicode-range subset, used or not
+      // - where as files the browser fetches only the subsets a page needs.
+      assetsInlineLimit: (file: string) => (/\.woff2?$/.test(file) ? false : undefined),
+      rolldownOptions: {
+        output: {
+          // React in a chunk of its own: it changes far less often than the
+          // game, so after a deploy a returning player's cache still holds
+          // it (assets are cached as immutable) and only the game reloads
+          codeSplitting: {
+            groups: [{ name: 'react', test: /node_modules\/(react|react-dom|scheduler)\// }],
+          },
+        },
+      },
+    },
   }
 })
