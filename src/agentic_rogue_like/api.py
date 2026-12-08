@@ -506,6 +506,8 @@ class RunView(BaseModel):
     # Program mode for the whole run (combat.run_program) - card texts and
     # previews read differently there, also outside a fight.
     program_mode: bool
+    # How hard the run is: 0 <= difficulty <= enemies.MAX_DIFFICULTY.
+    difficulty: int = 0
     pending_event: PendingEventView | None
     pending_combat: PendingCombatView | None
     card_reward: list[CardView] | None
@@ -855,6 +857,7 @@ def _run_view(run_id: str, session: RunSession) -> RunView:
         available_choices=choices,
         switch_choices=switches,
         program_mode=run.program_mode,
+        difficulty=run.difficulty,
         pending_event=pending_event,
         pending_combat=pending_combat,
         card_reward=(
