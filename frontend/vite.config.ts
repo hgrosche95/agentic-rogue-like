@@ -36,5 +36,11 @@ export default defineConfig(({ mode }) => {
   ).replace(/\/+$/, '')
   return {
     plugins: [react(), apiWarmup(apiBase)],
+    build: {
+      // Never inline fonts as data: URLs. Small ones would otherwise land
+      // in the render-blocking CSS - every unicode-range subset, used or not
+      // - where as files the browser fetches only the subsets a page needs.
+      assetsInlineLimit: (file: string) => (/\.woff2?$/.test(file) ? false : undefined),
+    },
   }
 })
