@@ -5,6 +5,14 @@ import "@fontsource/orbitron/700.css";
 import "@fontsource/rajdhani/500.css";
 import "@fontsource/rajdhani/600.css";
 import "@fontsource/rajdhani/700.css";
+// Self-hosted like the two above, not from Google Fonts: no render-blocking
+// stylesheet from another host, and the files ride the long asset cache.
+import "@fontsource/silkscreen/400.css";
+import "@fontsource/silkscreen/700.css";
+import "@fontsource/pixelify-sans/400.css";
+import "@fontsource/pixelify-sans/500.css";
+import "@fontsource/pixelify-sans/600.css";
+import "@fontsource/pixelify-sans/700.css";
 import "./neon.css";
 import "./flair.css";
 import "./juice.css";

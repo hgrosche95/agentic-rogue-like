@@ -1,7 +1,40 @@
 import react from '@vitejs/plugin-react'
-import { defineConfig } from 'vite'
+import { defineConfig, loadEnv, type Plugin } from 'vite'
+
+// The API scales to zero when idle, and waking it takes seconds. Rather than
+// starting that on the first click, the page's very first bytes open the
+// connection (preconnect) and send /health - so the container boots while
+// the JS bundle is still downloading. no-cors: the answer is never read, so
+// the request needs no CORS round of its own and can't fail on one.
+function apiWarmup(apiBase: string): Plugin {
+  return {
+    name: 'api-warmup',
+    transformIndexHtml() {
+      return [
+        {
+          tag: 'link',
+          attrs: { rel: 'preconnect', href: apiBase, crossorigin: '' },
+          injectTo: 'head-prepend',
+        },
+        {
+          tag: 'script',
+          children: `fetch(${JSON.stringify(`${apiBase}/health`)},{mode:"no-cors",cache:"no-store"}).catch(function(){})`,
+          injectTo: 'head-prepend',
+        },
+      ]
+    },
+  }
+}
 
 // https://vite.dev/config/
-export default defineConfig({
-  plugins: [react()],
+export default defineConfig(({ mode }) => {
+  // same default as api.ts's API_BASE_URL
+  const apiBase = (
+    process.env.VITE_API_BASE_URL ??
+    loadEnv(mode, process.cwd()).VITE_API_BASE_URL ??
+    'http://localhost:8000'
+  ).replace(/\/+$/, '')
+  return {
+    plugins: [react(), apiWarmup(apiBase)],
+  }
 })

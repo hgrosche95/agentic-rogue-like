@@ -361,6 +361,14 @@ def test_health_answers_for_the_keep_alive() -> None:
     assert response.json() == {"status": "ok"}
 
 
+def test_run_view_is_sent_compressed() -> None:
+    response = client.post("/runs", json={"seed": 1}, headers={"Accept-Encoding": "gzip"})
+
+    assert response.status_code == 200
+    assert response.headers["content-encoding"] == "gzip"
+    assert response.json()["run_id"]
+
+
 def test_usage_empty(monkeypatch) -> None:
     """Nothing was recorded in this test's own (reset) ledger - and the agents
     are off in the test suite, so a run of the game records nothing either."""
