@@ -39,6 +39,7 @@ import { TurnSummaryCard } from "./TurnSummaryCard";
 import { summarizeTurn, type TurnSummary } from "../turnSummary";
 import { SlotPreview } from "./SlotPreview";
 import { Tutorial } from "./Tutorial";
+import { FirstTimeHints, type Hint } from "./FirstTimeHints";
 
 // The Vibe-Coder's context window: one pip per token, lit while used; past
 // the window the extra pips glow red - every card from there may hallucinate.
@@ -227,6 +228,66 @@ function readoutOf(card: HandCardView, slot: number | null): Readout | undefined
   return { value, best, boosted: value > low };
 }
 
+// What a fight may show for the first time, explained once (FirstTimeHints),
+// in this order of precedence.
+function combatHints(combat: PendingCombatView, programMode: boolean): Hint[] {
+  const handCard = (test: (card: HandCardView) => boolean) => {
+    const card = combat.hand.find(test);
+    return card ? `.hand .hand-card[data-hand-index="${card.hand_index}"]` : "";
+  };
+  const permanent = handCard((card) => PERMANENT_CARD_TYPES.includes(card.type));
+  const finisher = combat.hand.find((card) => card.type === "final_strike");
+  return [
+    {
+      id: "elite",
+      when: combat.enemy_affix !== null,
+      target: ".affix-badge",
+      title: "An elite",
+      text: `Tougher than the rest, with an affix: ${combat.enemy_affix_description ?? combat.enemy_affix}. Beat it and it leaves an artifact behind.`,
+    },
+    {
+      id: "agi-test",
+      when: Boolean(combat.challenge),
+      target: ".challenge-shield",
+      title: "An AGI test",
+      text: `The AGI sets you a task for this fight. Pass it for ${combat.challenge?.reward ?? 0} extra credits - failing it costs you nothing.`,
+    },
+    {
+      // program mode's tutorial already shows where permanents go
+      id: "permanent",
+      when: !programMode && permanent !== "",
+      target: permanent,
+      clear: ".field-zone",
+      title: "A permanent",
+      text: "Permanents stay on the field and work every turn. Where they sit matters: Overclock makes the cards to its right stronger.",
+    },
+    {
+      id: "finisher",
+      when: finisher !== undefined,
+      target: handCard((card) => card.type === "final_strike"),
+      clear: ".field-zone",
+      title: finisher?.name ?? "A finisher",
+      text: `It destroys all your permanents and deals ${finisher?.value ?? 0} damage for each one. With none on the field it does nothing - play it last, with a full field.`,
+    },
+    {
+      id: "graveyard",
+      when: combat.discard_count > 0,
+      target: ".pile-graveyard",
+      clear: ".battlefield",
+      title: "The graveyard",
+      text: "Played cards land here. Once your source runs dry, the graveyard is shuffled back into it.",
+    },
+    {
+      id: "banished",
+      when: combat.banished_count > 0,
+      target: ".pile-banished",
+      clear: ".battlefield",
+      title: "Banished",
+      text: "One-shot cards land here: gone for the rest of this fight, back in your deck for the next one.",
+    },
+  ];
+}
+
 // The hand fans out like cards held in a hand: each one turned a little
 // further from the middle and dropped along an arc. Past five cards the arc
 // flattens, so the outer cards of a big hand (over the limit, about to
@@ -246,6 +307,9 @@ const PROGRAM_STEP_MS = 1100;
 // how long the turn summary stays up after the program has run
 const SUMMARY_MS = 6000;
 
+// a fight's first-time hints wait at least this long - past the jump
+// through the rift (.rift-transition) and a breath more
+const HINT_WAIT_MS = 1300;
 // how long a turn banner stays up - and an overclock's, with or without the
 // boss's line to read
 const TURN_BANNER_MS = 850;
@@ -428,6 +492,7 @@ export function CombatPanel({
   // gets one after the enemy's blow has landed, and an overclock gets the
   // boss's line for it.
   const { banner, show: showBanner } = useBanners();
+  const endTutorial = useCallback(() => setTutorialRun(0), []);
   const [bossIntro, setBossIntro] = useState(() => combat.boss && combat.turn === 1 && !enemySlain);
   // ...and only once the rift has torn and closed again: the band comes in
   // after the pulse has run the cable and the flare has burned out
@@ -440,6 +505,14 @@ export function CombatPanel({
     const timer = window.setTimeout(() => setIntroReady(true), tempoMs(reducedMotion() ? 0 : RIFT_WAIT_MS));
     return () => window.clearTimeout(timer);
   }, [bossIntro]);
+  // The first-time hints (FirstTimeHints) wait for the table to settle: the
+  // rift and the jump through it (.rift-transition, 0.9s) are over it.
+  const [hintsReady, setHintsReady] = useState(false);
+  useEffect(() => {
+    const wait = reducedMotion() ? 0 : Math.max(HINT_WAIT_MS, tempoMs(RIFT_WAIT_MS));
+    const timer = window.setTimeout(() => setHintsReady(true), wait);
+    return () => window.clearTimeout(timer);
+  }, []);
   // the turn banner names the artifacts that only work on this turn - read
   // through a ref, so a new player object doesn't make a new callback (and
   // re-run the effects that show the banner)
@@ -968,8 +1041,13 @@ export function CombatPanel({
           mode={programMode ? "program" : "classic"}
           plays={moves.plays}
           turns={moves.turns}
+          onDone={endTutorial}
         />
       )}
+      <FirstTimeHints
+        hints={combatHints(combat, programMode)}
+        paused={!hintsReady || tutorialRun > 0 || bossIntro || enemySlain}
+      />
       {bossIntro && introReady && (
         <BossIntro
           name={combat.enemy_name}
