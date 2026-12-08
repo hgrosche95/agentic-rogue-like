@@ -56,6 +56,11 @@ _executor = ThreadPoolExecutor(max_workers=8, thread_name_prefix="prefetch")
 # has nearly always finished the call.
 NARRATION_WAIT_SECONDS = 1.5
 EVENT_WAIT_SECONDS = 4.0
+# The act pack starts with the act (POST /runs, or the boss beaten), and act
+# 1's very first room is a fight - often reached before eleven enemies are
+# written. So the act's first fight waits this long for the pack instead of
+# going straight to the static pool; later fights never wait.
+ACT_PACK_FIRST_WAIT_SECONDS = 8.0
 
 
 def _situations(node_type: NodeType) -> list[str]:
@@ -86,6 +91,8 @@ class Prefetch:
     # after it is back.
     voice: Future[dict[str, list[str]]] | None = None
     voice_applied: bool = False
+    # Acts whose pack a fight has already asked for - only the first waits.
+    packs_asked: set[int] = field(default_factory=set)
 
     def warm(self, run: RunState) -> None:
         """Start generating content for the current room and every room reachable from it."""
@@ -190,14 +197,23 @@ class Prefetch:
         return None if future is None else future.result
 
     def act_pack(self, act: int) -> Callable[[], ActPack | None] | None:
-        """The act's pack as a getter that never waits: the pack once its call
-        is done (raising what the call raised), None while it is still
-        running - or None instead of a getter if no pack was started."""
+        """The act's pack as a getter: the pack once its call is done (raising
+        what the call raised), None while it is still running - or None
+        instead of a getter if no pack was started. The act's first fight
+        waits up to ACT_PACK_FIRST_WAIT_SECONDS for it; every later one only
+        takes it if it is done, so a slow pack costs one wait at most."""
         future = self.act_packs.get(act)
         if future is None:
             return None
 
         def ready() -> ActPack | None:
+            first = act not in self.packs_asked
+            self.packs_asked.add(act)
+            if first and not future.done():
+                try:
+                    return future.result(timeout=ACT_PACK_FIRST_WAIT_SECONDS)
+                except FutureTimeout:
+                    return None
             return future.result() if future.done() else None
 
         return ready
