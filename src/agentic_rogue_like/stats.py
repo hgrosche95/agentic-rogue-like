@@ -150,6 +150,8 @@ def fold_tally(
             enemy_max_hp=enemy.hp,
             enemy_attack=enemy.attack,
             final_boss=final_boss,
+            cause=tally.killed_cause or "attack",
+            hit=tally.killing_hit,
             nemesis=spec_from_enemy(enemy, final_boss),
         )
 

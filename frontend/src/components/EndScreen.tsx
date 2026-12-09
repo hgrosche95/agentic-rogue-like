@@ -2,10 +2,13 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react"
 import { getVerdict, RunLostError, type DefeatedEnemy, type RunStats, type RunView } from "../api";
 import { sfx } from "../audio";
 import { HERO } from "../characters";
+import { deathTip } from "../deathTips";
 import { stackDeck } from "../deck";
+import { levelName, STORY_DIFFICULTY, threatHint } from "../difficulty";
 import { layerLabel, numFloorsOf } from "../layers";
 import { enemySprite } from "../pixel/enemySprite";
 import { COLORS } from "../pixel/palette";
+import { depthLabel, recordRun, type Depth, type RunOutcome } from "../records";
 import { SETTING_LABELS } from "../settings";
 import { usePrefersReducedMotion, useTyped } from "../typing";
 import { ArtifactIcon } from "./ArtifactIcon";
@@ -143,8 +146,17 @@ function EnemyPixel({ name, tier, setting, scale, maxHp, attack, finalBoss }: {
 }
 
 // How deep the run got: one segment per layer of the act, lit up to where
-// it ended.
-function DepthBar({ floor, numFloors, act, numActs }: { floor: number; numFloors: number; act: number; numActs: number }) {
+// it ended - and the best run before it on this threat level marked, when
+// that one ended in this same act.
+function DepthBar({ floor, numFloors, act, numActs, bestFloor }: {
+  floor: number;
+  numFloors: number;
+  act: number;
+  numActs: number;
+  bestFloor?: number;
+}) {
+  const segment = (i: number) =>
+    [i < floor ? "is-done" : i === floor ? "is-here" : "", i === bestFloor ? "is-best" : ""].join(" ").trim() || undefined;
   return (
     <div className="summary-depth" aria-label={`Act ${act} of ${numActs}, layer ${floor + 1} of ${numFloors}`}>
       <span className="summary-depth-label">
@@ -152,7 +164,7 @@ function DepthBar({ floor, numFloors, act, numActs }: { floor: number; numFloors
       </span>
       <span className="summary-depth-bar" aria-hidden="true">
         {Array.from({ length: numFloors }, (_, i) => (
-          <i key={i} className={i < floor ? "is-done" : i === floor ? "is-here" : undefined} />
+          <i key={i} className={segment(i)} title={i === bestFloor ? "Your best before" : undefined} />
         ))}
       </span>
     </div>
@@ -193,6 +205,76 @@ function topPlayed(counts: Record<string, number>): { name: string; count: numbe
 // carries no stats of its own, so the sprite is built from the tier the fight
 // was scaled for; a name met at two tiers draws as it was met first, because
 // the row shows the name once anyway.
+// What the run leaves behind beyond its stats: the record it set or fell
+// short of on its threat level, the level a win opened, and for a lost run
+// one tip picked by what ended it.
+function RunProgress({ outcome, level, depth, won, tip }: {
+  outcome: RunOutcome;
+  level: number;
+  depth: Depth;
+  won: boolean;
+  tip: string | null;
+}) {
+  const { previous, isRecord, unlocked } = outcome;
+  const name = levelName(level);
+  return (
+    <section className="summary-progress" aria-label="Progress">
+      {unlocked !== null && (
+        <div className="progress-unlock">
+          <svg aria-hidden="true" width="34" height="34" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2">
+            <rect x="4" y="9" width="12" height="9" />
+            <path d="M7 9V6a3 3 0 0 1 6 0" />
+          </svg>
+          <div>
+            <b>{levelName(unlocked)} unlocked</b>
+            <span>{threatHint(unlocked)} Pick it under Customize run.</span>
+          </div>
+        </div>
+      )}
+      {won && level === STORY_DIFFICULTY && (
+        <div className="progress-unlock">
+          <svg aria-hidden="true" width="34" height="34" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2">
+            <path d="M4 10h11M11 5l5 5-5 5" />
+          </svg>
+          <div>
+            <b>Ready for Threat 0</b>
+            <span>{threatHint(0)} Pick it under Customize run.</span>
+          </div>
+        </div>
+      )}
+      <p className={`progress-record${isRecord && previous ? " is-record" : ""}`}>
+        {isRecord && previous ? (
+          <>
+            <b className="progress-badge">{won && !previous.won ? "First win!" : "New record!"}</b>
+            <span>
+              {name}: {depthLabel(depth)}. Your best before: {depthLabel(previous)}.
+            </span>
+          </>
+        ) : isRecord ? (
+          <span>
+            {won ? <b className="progress-badge">First win!</b> : null} Your first mark on {name}: {depthLabel(depth)}.
+          </span>
+        ) : (
+          <span>
+            Your best on {name}: <b>{depthLabel(previous!)}</b>.
+          </span>
+        )}
+      </p>
+      {tip && (
+        <div className="progress-tip">
+          <svg aria-hidden="true" width="22" height="22" viewBox="0 0 22 22" fill="none" stroke="currentColor" strokeWidth="2">
+            <path d="M11 3a6 6 0 0 0-3 11v3h6v-3a6 6 0 0 0-3-11zM8 20h6" />
+          </svg>
+          <div>
+            <b>Tip for next time</b>
+            <span>{tip}</span>
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}
+
 function groupDefeated(defeated: DefeatedEnemy[]): { name: string; tier: string; count: number }[] {
   const byName = new Map<string, { name: string; tier: string; count: number }>();
   for (const enemy of defeated) {
@@ -234,6 +316,12 @@ export function EndScreen({ run, onRestart, onRunLost }: {
     .sort((a, b) => a.floor - b.floor);
   const mostPlayed = topPlayed(stats.play_counts);
   const defeated = groupDefeated(stats.defeated);
+  // recorded once per run (recordRun reads a repeat back), on first render
+  const level = run.difficulty ?? 0;
+  const depth: Depth = { act: run.act, floor: run.floor, won };
+  const [outcome] = useState(() => recordRun(run.run_id, level, depth));
+  const previous = outcome.previous;
+  const bestFloor = previous && !previous.won && previous.act === run.act ? previous.floor : undefined;
 
   // --- the AGI's verdict on this run (GET /runs/{id}/verdict) ---
   const [verdict, setVerdict] = useState<string | null>(null);
@@ -329,7 +417,7 @@ export function EndScreen({ run, onRestart, onRunLost }: {
               </p>
             </>
           )}
-          <DepthBar floor={run.floor} numFloors={numFloors} act={run.act} numActs={run.num_acts} />
+          <DepthBar floor={run.floor} numFloors={numFloors} act={run.act} numActs={run.num_acts} bestFloor={bestFloor} />
           <ul className="summary-meta">
             <li>{HERO[run.player.character].name}</li>
             {/* the world the run ran in - a custom one shows as it was typed */}
@@ -342,6 +430,14 @@ export function EndScreen({ run, onRestart, onRunLost }: {
           </ul>
         </div>
       </header>
+
+      <RunProgress
+        outcome={outcome}
+        level={level}
+        depth={depth}
+        won={won}
+        tip={won ? null : deathTip(killer, run.player.max_hp)}
+      />
 
       <div className={`summary-body${mostPlayed.length > 0 ? " has-highlights" : ""}`}>
         <ul className="summary-tiles" aria-label="Run statistics">

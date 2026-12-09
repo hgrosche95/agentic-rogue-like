@@ -205,6 +205,7 @@ def test_the_killing_blow_is_named() -> None:
     assert run.status is RunStatus.DEFEAT
     assert stats.killed_by.enemy == state.enemy.name
     assert stats.killed_by.move == state.enemy.attack_name
+    assert stats.killed_by.cause == "attack" and stats.killed_by.hit >= 1
     assert stats.damage_taken == 1
     assert stats.ended_at is not None and stats.ended_at >= stats.started_at
 
@@ -219,6 +220,20 @@ def test_malware_is_named_as_the_killer() -> None:
     end_turn(state, run.player, random.Random(1))
 
     assert state.tally.killed_by == "Malware" and state.tally.damage_taken == 3
+    assert state.tally.killed_cause == "malware" and state.tally.killing_hit == 5
+
+
+def test_a_barrage_is_named_as_the_cause() -> None:
+    enemy = Enemy(id="e", name="Foe", hp=50, attack=6, attack_name="Hit")
+    run = _started()
+    state, _ = start_combat(run.player.deck, enemy, random.Random(1))
+    state.enemy_intent = EnemyIntentType.BARRAGE
+    state.enemy_move = None
+    run.player.hp = 1
+    end_turn(state, run.player, random.Random(1))
+
+    assert run.player.hp == 0
+    assert state.tally.killed_by == "Barrage" and state.tally.killed_cause == "barrage"
 
 
 def test_the_best_program_run_is_the_combo() -> None:
