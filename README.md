@@ -392,6 +392,14 @@ Start-Permanente (#81, → 4 %) und kein Artefakt mehr zum Start (#85,
 → 2 %). Die Grundstärke von 83 % bringt Stufe 0 zurück auf das Ziel von
 rund 9 %.
 
+Story und Stufe 0 sind von Anfang an offen. Jede weitere Stufe öffnet ein
+Sieg auf der Stufe darunter (`frontend/src/records.ts`). Gesperrte Stufen
+zeigen im Picker ein Schloss und nennen ihre Bedingung. Eine Stufe, die ein
+Browser schon gewählt hatte, bleibt offen. Der Endbildschirm zeigt außerdem
+den Rekord pro Stufe (tiefster Akt und Layer) und nach einer Niederlage einen
+Tipp. Der Tipp richtet sich nach der Art des letzten Treffers
+(`KillingBlow.cause`, `combat.KILL_CAUSES`).
+
 ## Gegner-Movesets
 
 Jeder Gegner hat ein Moveset (`Enemy.moves`, `models.EnemyMove`): eine

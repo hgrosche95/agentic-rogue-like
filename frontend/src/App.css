@@ -5074,3 +5074,155 @@ body > .field-slot.card-drag {
     opacity: 0.2;
   }
 }
+
+/* --- what a finished run leaves behind (EndScreen RunProgress) ---
+   the record on its threat level, a level a win opened, and for a lost run
+   one tip picked by what ended it */
+.summary-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: min(100%, 640px);
+  margin: 0 auto 1.4rem;
+  text-align: left;
+}
+
+.end-screen .summary-progress p {
+  margin: 0;
+}
+
+.progress-record {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  border: 2px solid var(--line);
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--px-ink) 55%, transparent);
+  font-size: 15px;
+  color: var(--text);
+}
+
+.progress-record b {
+  color: var(--text);
+}
+
+.progress-record.is-record {
+  border-color: var(--gold);
+  background: color-mix(in srgb, var(--gold) 10%, var(--px-ink));
+}
+
+.progress-record b.progress-badge {
+  padding: 3px 9px;
+  border-radius: 4px;
+  font-family: var(--font-head);
+  font-size: 13px;
+  letter-spacing: 0.04em;
+  color: var(--px-ink);
+  background: var(--gold);
+}
+
+.progress-unlock,
+.progress-tip {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 2px solid var(--tone-box);
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--tone-box) 10%, var(--px-ink));
+  color: var(--tone-box);
+}
+
+.progress-unlock {
+  --tone-box: var(--safe);
+  align-items: center;
+}
+
+.progress-tip {
+  --tone-box: var(--accent);
+}
+
+.progress-unlock svg,
+.progress-tip svg {
+  flex: none;
+}
+
+.progress-unlock div,
+.progress-tip div {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.progress-unlock b,
+.progress-tip b {
+  font-family: var(--font-head);
+  font-size: 14px;
+  letter-spacing: 0.04em;
+}
+
+.progress-unlock b {
+  font-size: 17px;
+}
+
+.progress-unlock span,
+.progress-tip span {
+  font-size: 15px;
+  line-height: 1.4;
+  color: var(--text);
+}
+
+/* the best run before this one on its level, when it ended in this act */
+.summary-depth-bar i.is-best {
+  outline: 2px solid var(--text);
+  outline-offset: 1px;
+}
+
+/* threat levels a win has not opened yet: dashed and dim, with a lock */
+.setting-picker .difficulty-picker button.is-locked,
+.difficulty-picker button.is-locked {
+  color: var(--text-dim);
+  border-style: dashed;
+  opacity: 0.75;
+}
+
+.difficulty-picker button.is-locked svg {
+  margin-right: 4px;
+  vertical-align: -1px;
+}
+
+.difficulty-picker button.is-peeked {
+  opacity: 1;
+}
+
+.difficulty-picker button {
+  position: relative;
+}
+
+.threat-new {
+  position: absolute;
+  top: -9px;
+  right: -7px;
+  padding: 1px 5px;
+  border-radius: 3px;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1.3;
+  text-transform: lowercase;
+  color: var(--px-ink);
+  background: var(--safe);
+}
+
+.mode-hint.is-locked-hint {
+  color: var(--danger);
+}
+
+.difficulty-picker .threat-best {
+  margin-top: 0.35rem;
+}
+
+.threat-best b {
+  color: var(--gold);
+}

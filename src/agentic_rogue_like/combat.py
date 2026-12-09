@@ -293,8 +293,11 @@ class FightTally(BaseModel):
     # turn being played (engine.play_combat_card / end_combat_turn).
     best_combo: Combo | None = None
     turn_combo: Combo | None = None
-    # What took the player's last HP: the move's name, or what else did it.
+    # What took the player's last HP: the move's name, or what else did it -
+    # with the kind of blow it was (KILL_CAUSES) and how much it took.
     killed_by: str | None = None
+    killed_cause: str | None = None
+    killing_hit: int = 0
 
 
 def offer_combo(best: Combo | None, combo: Combo | None) -> Combo | None:
@@ -890,14 +893,26 @@ def _damage_enemy(state: CombatState, damage: int) -> tuple[int, int]:
     return absorbed, dealt
 
 
-def _hurt(state: CombatState, player: PlayerState, damage: int, source: str) -> None:
+# What kind of blow took the player's last HP - the end screen's tip goes by
+# it: an enemy's plain attack, its multi-hit barrage, a charged overload, the
+# final boss mirroring a card, Malware ticking on the player, or the player's
+# own play (a hallucinated attack, thorns, OMEGA's tolls).
+KILL_CAUSES = ("attack", "barrage", "overload", "mirror", "malware", "self")
+
+
+def _hurt(
+    state: CombatState, player: PlayerState, damage: int, source: str, cause: str = "attack"
+) -> None:
     """The player loses `damage` HP to `source` (a move's name, Malware, ...),
-    which the run summary names if it is the blow that takes their last HP."""
+    which the run summary names if it is the blow that takes their last HP -
+    with its `cause` (KILL_CAUSES) and the damage it did."""
     lost = min(damage, player.hp)
     player.hp -= lost
     state.tally.damage_taken += lost
     if lost and player.hp == 0 and state.tally.killed_by is None:
         state.tally.killed_by = source
+        state.tally.killed_cause = cause
+        state.tally.killing_hit = damage
 
 
 def start_combat(
@@ -1736,7 +1751,7 @@ def _hallucinate(state: CombatState, card: Card, slot_index: int, player: Player
         hits = [attack_damage(state, card, player, multiplier, bonus)] * max(card.hits, 1)
         taken = _damage_taken(hits, state.player_block, 0)
         state.player_block = max(0, state.player_block - sum(hits))
-        _hurt(state, player, taken, f"{card.name} (hallucinated)")
+        _hurt(state, player, taken, f"{card.name} (hallucinated)", "self")
         return f"{lead} and hits you for {taken} damage. You are at {player.hp} integrity."
     if card.type is CardType.BLOCK:
         amount = block_amount(state, card, multiplier, bonus)
@@ -2041,7 +2056,7 @@ def _apply_action_effect(
         if healed := heal(player, total(state.artifacts, "lifesteal")):
             leech = f" You leech {healed} integrity."
         if state.enemy.affix is Affix.THORNY:
-            _hurt(state, player, THORNY_DAMAGE, "Thorns")
+            _hurt(state, player, THORNY_DAMAGE, "Thorns", "self")
             leech += f" Its thorns cost you {THORNY_DAMAGE} integrity."
         if absorbed > 0:
             return (
@@ -2287,10 +2302,10 @@ def _omega_toll(state: CombatState, card: Card, player: PlayerState) -> str:
     OMEGA's tax law, and HP for the AGI's own forged card - it knows its flaw."""
     line = ""
     if card.exhaust and active_law(state) is Law.ONE_SHOT_TAX:
-        _hurt(state, player, ONE_SHOT_TAX, "OMEGA's tax")
+        _hurt(state, player, ONE_SHOT_TAX, "OMEGA's tax", "self")
         line += f"OMEGA's law takes {ONE_SHOT_TAX} integrity for the one-shot. "
     if state.trap_cost and card.id.startswith("agi-"):
-        _hurt(state, player, state.trap_cost, card.name)
+        _hurt(state, player, state.trap_cost, card.name, "self")
         line += (
             f'OMEGA: "I built {card.name}. I know its flaw." '
             f"It costs you {state.trap_cost} integrity. "
@@ -2357,7 +2372,7 @@ def _tick_statuses(state: CombatState, player: PlayerState) -> list[str]:
         if line := _check_boss_phase(state):
             log.append(line.strip())
     if stacks := state.player_status.get(Status.MALWARE, 0):
-        _hurt(state, player, stacks, "Malware")
+        _hurt(state, player, stacks, "Malware", "malware")
         log.append(f"Malware eats {stacks} of your integrity. You are at {player.hp} integrity.")
     for statuses in (state.enemy_status, state.player_status):
         for status in list(statuses):
@@ -2404,7 +2419,7 @@ def _mirror_move(state: CombatState, player: PlayerState, rng: random.Random) ->
         return [f"{name} mirrors your {card}, healing {healed} integrity."]
     hits = [rng.randint(low, high) for low, high in mirror_hits(state)]
     taken = _damage_taken(hits, _usable_block(state, state.player_block), player_armor(state))
-    _hurt(state, player, taken, card)
+    _hurt(state, player, taken, card, "mirror")
     rolled = " + ".join(str(h) for h in hits)
     return [
         f"{name} mirrors your {card} ({rolled}). You take {taken} damage. "
@@ -2446,7 +2461,10 @@ def _special_move(state: CombatState, player: PlayerState, rng: random.Random) -
     hits = [rng.randint(low, high) for low, high in intent_hits(state)]
     armor = player_armor(state)
     taken = _damage_taken(hits, _usable_block(state, state.player_block), armor)
-    _hurt(state, player, taken, own or _SPECIAL_MOVE_NAMES.get(intent, state.enemy.attack_name))
+    cause = intent.value if intent in _SPECIAL_MOVE_NAMES else "attack"
+    _hurt(
+        state, player, taken, own or _SPECIAL_MOVE_NAMES.get(intent, state.enemy.attack_name), cause
+    )
     move = {
         EnemyIntentType.BARRAGE: f"unleashes a {len(hits)}-hit barrage",
         EnemyIntentType.OVERLOAD: "releases an overload",

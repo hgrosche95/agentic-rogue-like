@@ -623,6 +623,10 @@ class KillingBlow(BaseModel):
     enemy_max_hp: int = 0
     enemy_attack: int = 0
     final_boss: bool = False
+    # The kind of blow it was (combat.KILL_CAUSES) and the damage it did -
+    # the end screen picks its tip by them.
+    cause: str = "attack"
+    hit: int = 0
     # The killer as the client sends it back with its next run, to return as
     # its nemesis (nemesis.py) - None for the final boss and for an enemy that
     # makes no fightable elite.

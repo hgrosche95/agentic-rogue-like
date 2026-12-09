@@ -546,6 +546,10 @@ export interface KillingBlow {
   enemy_max_hp: number;
   enemy_attack: number;
   final_boss: boolean;
+  // what kind of blow it was (combat.KILL_CAUSES: attack, barrage, overload,
+  // mirror, malware, self) and the damage it did - absent in older answers
+  cause?: string;
+  hit?: number;
   // the killer as it can come back next run (nemesis.ts) - null for the
   // final boss and for runs from before the nemesis existed
   nemesis?: NemesisSpec | null;
