@@ -96,6 +96,7 @@ from .engine import (
     switch_to,
 )
 from .events import describe_option
+from .fit import CardFit, card_fit
 from .models import (
     MAX_CUSTOM_SETTING_LENGTH,
     PERMANENT_CARD_TYPES,
@@ -181,9 +182,12 @@ class CardView(BaseModel):
     token_cost: int
     # Program mode: the program ends after its line (Segfault).
     halts: bool = False
+    # On offer (card reward, black market): how it fits the deck (fit.py).
+    fit: CardFit | None = None
 
     @classmethod
-    def of(cls, card: Card) -> CardView:
+    def of(cls, card: Card, deck: list[Card] | None = None) -> CardView:
+        """The card as the client sees it - with `deck`, also how it fits it."""
         return cls(
             id=card.id,
             name=card.name,
@@ -200,6 +204,7 @@ class CardView(BaseModel):
             upgraded=card.upgraded,
             token_cost=card.token_cost,
             halts=card.halts,
+            fit=None if deck is None else card_fit(card, deck),
         )
 
 
@@ -377,10 +382,10 @@ class ShopView(BaseModel):
     min_deck_size: int
 
     @classmethod
-    def of(cls, shop: Shop) -> ShopView:
+    def of(cls, shop: Shop, deck: list[Card] | None = None) -> ShopView:
         return cls(
             cards=[
-                ShopCardView(card=CardView.of(item.card), price=item.price, sold=item.sold)
+                ShopCardView(card=CardView.of(item.card, deck), price=item.price, sold=item.sold)
                 for item in shop.cards
             ],
             artifacts=[
@@ -876,7 +881,9 @@ def _run_view(run_id: str, session: RunSession) -> RunView:
         pending_event=pending_event,
         pending_combat=pending_combat,
         card_reward=(
-            None if run.card_reward is None else [CardView.of(c) for c in run.card_reward]
+            None
+            if run.card_reward is None
+            else [CardView.of(c, run.player.deck) for c in run.card_reward]
         ),
         artifact_offer=run.artifact_offer,
         kit_offer=None if run.kit_offer is None else [StarterKitView.of(k) for k in run.kit_offer],
@@ -885,7 +892,7 @@ def _run_view(run_id: str, session: RunSession) -> RunView:
             if run.agi_deals is None
             else [AgiDealView.of(d, run.player.deck) for d in run.agi_deals]
         ),
-        shop=None if run.shop is None else ShopView.of(run.shop),
+        shop=None if run.shop is None else ShopView.of(run.shop, run.player.deck),
         rest=None if run.rest is None else RestView.of(run.rest, run.player.deck),
         play_style=(style.value if (style := play_style(run.player.deck)) else None),
         style_counts={s.value: n for s, n in style_counts(run.player.deck).items()},

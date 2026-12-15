@@ -1,7 +1,58 @@
 import type { MapNode } from "../api";
 import { layerLabel } from "../layers";
 import { NODE_STYLE } from "../nodeTypes";
+import { ROUTE_TYPES, routeAhead, routeWarning, type RouteType } from "../routes";
 import { NodeBadge } from "./DungeonMap";
+
+const ROUTE_NAMES: Record<RouteType, [string, string]> = {
+  elite: ["elite", "elites"],
+  rest: ["safehouse", "safehouses"],
+  shop: ["black market", "black markets"],
+  event: ["anomaly", "anomalies"],
+};
+
+// Where a jump to `target` can still lead before the act's boss, and a
+// warning when the player is low for it (routes.ts).
+function RouteAhead({ nodes, target, others, hp, maxHp }: {
+  nodes: Record<string, MapNode>;
+  target: MapNode;
+  // the other rooms this jump could go to
+  others: MapNode[];
+  hp: number;
+  maxHp: number;
+}) {
+  if (target.type === "boss") return null;
+  const ahead = routeAhead(nodes, target.id);
+  const restElsewhere = others.some(
+    (other) => other.id !== target.id && (other.type === "rest" || routeAhead(nodes, other.id).rest > 0),
+  );
+  const warning = routeWarning(target.type, ahead, hp, maxHp, restElsewhere);
+  return (
+    <>
+      <div className="route-ahead">
+        <span className="route-ahead-label">This route can still reach</span>
+        <ul>
+          {ROUTE_TYPES.map((type) => {
+            const n = ahead[type];
+            return (
+              <li key={type} className={`type-${type}${n === 0 ? " is-none" : ""}`}>
+                {n === 0 ? `no ${ROUTE_NAMES[type][1]}` : `${n} ${ROUTE_NAMES[type][n === 1 ? 0 : 1]}`}
+              </li>
+            );
+          })}
+        </ul>
+      </div>
+      {warning && (
+        <p className="route-warning" role="note">
+          <svg aria-hidden="true" width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2">
+            <path d="M10 3l8 14H2z M10 8v4 M10 14.5v.5" />
+          </svg>
+          <span>{warning}</span>
+        </p>
+      )}
+    </>
+  );
+}
 
 // The side column's first panel - always in the same place, so the map never
 // moves: before a room is entered it offers to enter it (or to switch to
@@ -10,6 +61,9 @@ import { NodeBadge } from "./DungeonMap";
 // one click, on the map or on the button here. While the server builds the
 // room, a scanline runs over the panel (is-busy).
 export function JumpPanel({
+  nodes,
+  hp,
+  maxHp,
   current,
   needsEnter,
   choices,
@@ -22,6 +76,10 @@ export function JumpPanel({
   onEnter,
   onChoose,
 }: {
+  // the whole map, for where a route leads, and the player's integrity
+  nodes: Record<string, MapNode>;
+  hp: number;
+  maxHp: number;
   current: MapNode;
   needsEnter: boolean;
   choices: MapNode[];
@@ -76,6 +134,7 @@ export function JumpPanel({
             <em>switch rooms until you enter</em>
           </div>
         )}
+        <RouteAhead nodes={nodes} target={current} others={switchChoices} hp={hp} maxHp={maxHp} />
         <button type="button" className="is-primary jump-button" disabled={disabled} onClick={onEnter}>
           {["combat", "elite", "boss"].includes(current.type) ? "Engage" : "Enter"}
         </button>
@@ -107,6 +166,7 @@ export function JumpPanel({
             ))}
             <em>{choices.length === 1 ? "1 route" : `${choices.length} routes`} · click a room to jump</em>
           </div>
+          <RouteAhead nodes={nodes} target={target} others={choices} hp={hp} maxHp={maxHp} />
           <button
             type="button"
             className="is-primary jump-button"

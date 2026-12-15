@@ -1,8 +1,9 @@
 import { useEffect, type CSSProperties } from "react";
-import type { Card } from "../api";
+import type { Card, PlayStyle } from "../api";
 import { sfx } from "../audio";
 import { pickClass, useOverlayPick } from "../overlayStage";
 import { CardFace } from "./CardFace";
+import { CardFitTag, DeckLeaning } from "./CardFitTag";
 
 // The cards are dealt face down and turned over one after another (the
 // timings match .reward-slot in neon.css): each flip is heard as it passes
@@ -22,6 +23,7 @@ export function RewardScreen({
   offer,
   deckSize,
   deck = [],
+  styleCounts = {},
   disabled,
   onPick,
 }: {
@@ -29,6 +31,8 @@ export function RewardScreen({
   deckSize: number;
   // the deck it would join - each offer says how many copies it already has
   deck?: Card[];
+  // what the deck leans on so far (RunView.style_counts)
+  styleCounts?: Partial<Record<PlayStyle, number>>;
   disabled: boolean;
   onPick: (cardIndex: number | null) => void;
 }) {
@@ -56,6 +60,7 @@ export function RewardScreen({
     <div className="reward-screen">
       <h2>Choose a card</h2>
       <p className="reward-hint">Add one to your deck ({deckSize} cards) - or skip to keep it lean.</p>
+      <DeckLeaning counts={styleCounts} />
       <div className="reward-cards">
         {offer.map((card, index) => (
           <div key={card.id} className={`reward-slot is-${card.rarity}`} style={{ "--i": index } as CSSProperties}>
@@ -75,6 +80,7 @@ export function RewardScreen({
             </button>
             {card.rarity === "rare" && <span className="reward-glow" aria-hidden="true" />}
             <span className="reward-owned">{owned(deck, card)}</span>
+            <CardFitTag fit={card.fit} />
           </div>
         ))}
       </div>

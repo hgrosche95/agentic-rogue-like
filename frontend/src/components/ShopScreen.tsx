@@ -6,6 +6,7 @@ import { pickClass, useOverlayPick } from "../overlayStage";
 import { flyInto } from "../cardFlight";
 import { ArtifactIcon } from "./ArtifactIcon";
 import { CardFace } from "./CardFace";
+import { CardFitTag } from "./CardFitTag";
 import { RichText } from "./RichText";
 
 function PriceTag({ price, sold, affordable }: { price: number; sold: boolean; affordable: boolean }) {
@@ -119,6 +120,7 @@ export function ShopScreen({
                 <CardFace card={card} />
               </button>
               <PriceTag price={price} sold={sold} affordable={affordable} />
+              {!sold && <CardFitTag fit={card.fit} />}
             </div>
           );
         })}
