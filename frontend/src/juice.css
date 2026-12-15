@@ -52,9 +52,9 @@
   padding: 0;
   overflow: hidden;
   color: var(--text-dim);
-  background: #0b0b20;
+  background: var(--bg-deep);
   border: 1px solid var(--line-strong);
-  border-radius: 12px;
+  border-radius: var(--radius);
   transition:
     border-color var(--dur-fast) var(--ease-out),
     box-shadow var(--dur) var(--ease-out),
@@ -63,7 +63,7 @@
 
 .setting-picker .character-card.is-selected {
   color: var(--accent);
-  background: #0b0b20;
+  background: var(--bg-deep);
   border-color: var(--accent);
   box-shadow:
     0 14px 26px -14px rgba(0, 0, 0, 0.9),
@@ -73,7 +73,7 @@
 
 .setting-picker .character-card:hover:not(:disabled):not(.is-selected) {
   color: var(--text);
-  background: #0b0b20;
+  background: var(--bg-deep);
 }
 
 /* the lab, cropped to the figure at the keyboard: the scene is 240 x 100
@@ -169,7 +169,7 @@
 
 .hud-bar.is-lethal .hud-forecast {
   padding: 0 5px;
-  border-radius: 3px;
+  border-radius: var(--radius-s);
   color: var(--px-ink);
   background: var(--lethal);
   text-shadow: none;

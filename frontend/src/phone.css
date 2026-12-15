@@ -1,12 +1,24 @@
 /* A fight on a phone is a game screen, not a page: everything that decides
    the turn - the plates, the stack, the hand, End Turn - fits one screen.
-   The logo, the log over the scene, the enemy's flavor line and the hint
-   line step aside (the log stays one tap away in the header), the hand is
-   one row that swipes, and the hand with End Turn is pinned to the bottom.
+   The logo shrinks to its glyph; the log over the scene, the enemy's flavor
+   line and the hint line step aside (the log stays one tap away in the
+   header), the hand is one row that swipes - with a fade and a line where it
+   goes on - and the hand with End Turn is pinned to the bottom.
    Loaded last. */
 
 @media (max-width: 600px) {
+  /* the glyph alone, in the free corner left of the buttons' row */
+  .game.is-combat .topbar {
+    position: relative;
+  }
+
   .game.is-combat .topbar .brand {
+    position: absolute;
+    left: 0;
+    bottom: 4px;
+  }
+
+  .game.is-combat .topbar .brand > div {
     display: none;
   }
 
@@ -29,8 +41,8 @@
     display: none;
   }
 
-  /* the scene at its crisp 1x is 240x100: the stage hugs it instead of
-     keeping the wide screen's proportions around it */
+  /* the stage hugs the scene instead of keeping the wide screen's
+     proportions around it: 240x100 at 1x (see the taller phones below) */
   .arena-wrap > .arena-stage {
     aspect-ratio: auto;
     height: 112px;
@@ -113,6 +125,25 @@
     display: none;
   }
 
+  .hand-zone {
+    position: relative;
+  }
+
+  .hand-zone.has-more::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    right: -12px;
+    bottom: 0;
+    width: 48px;
+    pointer-events: none;
+    background: linear-gradient(90deg, transparent, var(--bg));
+  }
+
+  .hand-zone.has-more .hand-more {
+    display: block;
+  }
+
   .hand .hand-card {
     flex: none;
     width: 104px;
@@ -164,5 +195,14 @@
   .reward-skip,
   .shop-screen button {
     min-height: 44px;
+  }
+}
+
+/* a tall phone has the room: the stage grows to fit 4 device pixels a scene
+   pixel on a 3x screen (320x133 instead of 240x100). On a shorter one those
+   24px would push the stack under the pinned hand. */
+@media (max-width: 600px) and (min-height: 860px) {
+  .arena-wrap > .arena-stage {
+    height: 136px;
   }
 }

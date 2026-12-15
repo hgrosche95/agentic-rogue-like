@@ -20,7 +20,7 @@
   text-transform: uppercase;
   color: color-mix(in srgb, var(--card) 80%, #fff);
   background: color-mix(in srgb, var(--card) 12%, transparent);
-  border-radius: 4px;
+  border-radius: var(--radius-s);
 }
 
 .card-typeline b {
@@ -43,7 +43,7 @@
 /* a permanent's line is a solid band in its colour, like its name's */
 .hand-card:has(> .card-pins) .card-typeline,
 .hand-card:has(> .card-pins) .card-typeline b {
-  color: #07071a;
+  color: var(--bg-deep);
 }
 
 .hand-card:has(> .card-pins) .card-typeline {
@@ -54,7 +54,7 @@
    line with a bolt ... */
 .card-typeline.is-instant,
 .card-typeline.is-instant b {
-  color: #07071a;
+  color: var(--bg-deep);
 }
 
 .card-typeline.is-instant {

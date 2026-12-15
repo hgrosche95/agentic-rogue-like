@@ -40,6 +40,7 @@ import { summarizeTurn, type TurnSummary } from "../turnSummary";
 import { SlotPreview } from "./SlotPreview";
 import { Tutorial } from "./Tutorial";
 import { FirstTimeHints, type Hint } from "./FirstTimeHints";
+import { useMoreToTheRight } from "../hooks/useMoreToTheRight";
 
 // The Vibe-Coder's context window: one pip per token, lit while used; past
 // the window the extra pips glow red - every card from there may hallucinate.
@@ -453,6 +454,8 @@ export function CombatPanel({
   const pending = busy && played?.on === combat ? played : null;
   const pendingCard = pending && combat.hand.find((c) => c.hand_index === pending.handIndex);
   const handRef = useRef<HTMLDivElement>(null);
+  // on a phone the hand is one row that swipes: say when it goes on
+  const handMore = useMoreToTheRight(handRef, combat.hand.length);
   // the hand as it is laid out: the card just played has already left it
   const handKeys = useStableHandKeys(combat.hand);
   const laidOut = combat.hand.filter((card) => card.hand_index !== pending?.handIndex);
@@ -1346,7 +1349,7 @@ export function CombatPanel({
           onOpen={() => setOpenPile("source")}
         />
 
-        <div className="hand-zone">
+        <div className={`hand-zone${handMore ? " has-more" : ""}`}>
           {/* over the hand limit: hard to miss, or the turn seems stuck */}
           {discarding !== null && (
             <div className="discard-banner" role="status">
@@ -1395,6 +1398,10 @@ export function CombatPanel({
               </button>
             ))}
           </div>
+          {/* phones only (phone.css): the row goes on past the screen's edge */}
+          <p className="hand-more" aria-hidden="true">
+            {combat.hand.length} cards · swipe ›
+          </p>
         </div>
 
         <div className="table-side">

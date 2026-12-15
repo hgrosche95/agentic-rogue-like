@@ -11,7 +11,7 @@
   --latch: #2c2c55;
   --bay-light: transparent;
   border: 1px solid #262650;
-  border-radius: 8px;
+  border-radius: var(--radius-s);
   background:
     /* the edge connector: contacts along the foot */
     repeating-linear-gradient(90deg, var(--pin) 0 3px, transparent 3px 7px) 50% calc(100% - 8px) / 62% 6px no-repeat,
@@ -93,7 +93,7 @@
 .program-background {
   --pin: #3e3a5c;
   border: 1px solid #262650;
-  border-radius: 8px;
+  border-radius: var(--radius-s);
   background:
     repeating-linear-gradient(90deg, var(--pin) 0 2px, transparent 2px 6px) 0 3px / 100% 3px no-repeat,
     repeating-linear-gradient(90deg, var(--pin) 0 2px, transparent 2px 6px) 0 calc(100% - 3px) / 100% 3px no-repeat,
@@ -128,11 +128,11 @@
 
 /* a permanent on the bus: a chip, legs along its sides */
 .line-socket.is-installed {
-  border-radius: 4px;
+  border-radius: var(--radius-s);
   background:
     repeating-linear-gradient(90deg, color-mix(in srgb, var(--card) 70%, transparent) 0 2px, transparent 2px 5px) 6px 0 / calc(100% - 12px) 2px no-repeat,
     repeating-linear-gradient(90deg, color-mix(in srgb, var(--card) 70%, transparent) 0 2px, transparent 2px 5px) 6px 100% / calc(100% - 12px) 2px no-repeat,
-    #0b0b20;
+    var(--bg-deep);
   box-shadow: 0 4px 10px -4px #000;
 }
 
@@ -190,7 +190,7 @@
   inset: -6px -7px -13px;
   z-index: -1;
   border: 1px solid color-mix(in srgb, var(--card) 35%, #262650);
-  border-radius: 10px;
+  border-radius: var(--radius);
   pointer-events: none;
   background:
     /* the contacts, lit by the card that sits on them */
