@@ -571,7 +571,7 @@ def _room_enemy(
     if (returned := _returning_nemesis(run, node, rng)) is not None:
         if run.program_mode:
             returned = with_program_move(returned, style, run.player.deck)
-        return escalate(returned, node.floor, NUM_FLOORS, run.act, run.difficulty)
+        return escalate(returned, node.floor, NUM_FLOORS, run.act, run.difficulty, run.program_mode)
     enemy = enemy_for_node(
         enemy_id=f"agent-{rng.getrandbits(32):08x}",
         floor=node.floor,
@@ -598,7 +598,7 @@ def _room_enemy(
         enemy = enemy.model_copy(update={"taunt": line or taunt(style, enemy)})
     if is_final_boss(run, node):
         enemy = omega_taunts(enemy, run.player.deck, run.stats)
-    return escalate(enemy, node.floor, NUM_FLOORS, run.act, run.difficulty)
+    return escalate(enemy, node.floor, NUM_FLOORS, run.act, run.difficulty, run.program_mode)
 
 
 def _returning_nemesis(run: RunState, node: MapNode, rng: random.Random) -> Enemy | None:

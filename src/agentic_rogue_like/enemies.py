@@ -388,6 +388,12 @@ MAX_DIFFICULTY = 5
 STORY_ENEMY_PERCENT = 70
 BASE_ENEMY_PERCENT = 83
 DIFFICULTY_STEP_PERCENT = 8
+# Program mode on top of that: its enemies carry a move against the program
+# (with_program_move), and a program only hits once it runs at the end of the
+# turn. balance-sim (smart bot, 1000 runs, programs run as played): at full
+# strength 4% at level 0 and 11% at story against classic's 9% and 26%; at
+# this share 8% and 20% (a program put in the best order: 19% -> higher).
+PROGRAM_ENEMY_PERCENT = 92
 
 
 def scaling_steps(floor: int, num_floors: int, act: int = 1) -> int:
@@ -417,16 +423,24 @@ def difficulty_percent(difficulty: int) -> int:
 
 
 def escalate(
-    enemy: Enemy, floor: int, num_floors: int, act: int = 1, difficulty: int = 0
+    enemy: Enemy,
+    floor: int,
+    num_floors: int,
+    act: int = 1,
+    difficulty: int = 0,
+    program: bool = False,
 ) -> Enemy:
     """`enemy` with its floor/act scaling (LATE_SCALING) applied, then
     scaled to difficulty_percent(difficulty) - which clamps, so a caller that
-    skipped clamp_difficulty cannot overshoot. Never below 1 HP or attack."""
+    skipped clamp_difficulty cannot overshoot - and in a `program` run to
+    PROGRAM_ENEMY_PERCENT of that. Never below 1 HP or attack."""
     factor = LATE_SCALING ** scaling_steps(floor, num_floors, act)
     hp, attack = round(enemy.hp * factor), round(enemy.attack * factor)
     # Integer percent math, rounding half up: a float factor would drift on
     # values like 13 * 1.16, and round() would send .5 to the even number.
     percent = difficulty_percent(difficulty)
+    if program:
+        percent = percent * PROGRAM_ENEMY_PERCENT // 100
     return enemy.model_copy(
         update={
             "hp": max(1, (hp * percent + 50) // 100),

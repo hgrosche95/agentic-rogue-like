@@ -171,3 +171,15 @@ def test_default_moves_are_independent_copies() -> None:
     first, second = default_moves(), default_moves()
     first[0].weight = 9
     assert second[0].weight == 3
+
+
+def test_a_program_run_fights_its_enemies_at_the_program_share() -> None:
+    from agentic_rogue_like.enemies import PROGRAM_ENEMY_PERCENT, difficulty_percent, escalate
+    from agentic_rogue_like.models import Enemy
+
+    enemy = Enemy(id="e", name="Foe", hp=100, attack=10, attack_name="Hit")
+    classic = escalate(enemy, 0, 10)
+    program = escalate(enemy, 0, 10, program=True)
+    percent = difficulty_percent(0) * PROGRAM_ENEMY_PERCENT // 100
+    assert classic.hp == difficulty_percent(0)
+    assert program.hp == percent and program.attack == (10 * percent + 50) // 100

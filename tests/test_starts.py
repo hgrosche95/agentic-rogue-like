@@ -1,6 +1,10 @@
+import random
+
+from agentic_rogue_like import starts
+from agentic_rogue_like.characters import character_reward_pool
 from agentic_rogue_like.engine import choose_deal, choose_kit, new_run
 from agentic_rogue_like.models import Character, DealKind, Rarity
-from agentic_rogue_like.starts import BEGINNER_KIT
+from agentic_rogue_like.starts import BEGINNER_KIT, roll_kits
 
 
 def _at_kit(seed: int = 3, **kwargs):
@@ -208,3 +212,24 @@ def test_a_first_run_skips_the_agis_opening_deal() -> None:
     choose_kit(run, 0)
     assert run.kit_offer is None and run.agi_deals is None
     assert run.status.value == "ongoing"
+
+
+def _kit(kit_id: str, character: Character = Character.CHRONOS):
+    pool = character_reward_pool(character, False)
+    return next(k for k in roll_kits(random.Random(0), pool, first_run=False) if k.id == kit_id)
+
+
+def test_the_daemon_farm_hands_its_cards_over_reworked(monkeypatch) -> None:
+    monkeypatch.setattr(starts, "KITS", tuple(k for k in starts.KITS if k.id == "daemons"))
+    kit = _kit("daemons")
+    assert [c.name for c in kit.cards] == ["Daemon+", "Botnet+"]
+    assert all(c.upgraded for c in kit.cards)
+
+
+def test_the_vibe_coders_graveyard_kit_brings_copy_paste(monkeypatch) -> None:
+    monkeypatch.setattr(starts, "KITS", tuple(k for k in starts.KITS if k.id == "graveyard"))
+    assert [c.name for c in _kit("graveyard", Character.VIBE_CODER).cards] == [
+        "Brute Force",
+        "Copy-Paste",
+    ]
+    assert [c.name for c in _kit("graveyard").cards] == ["Brute Force", "Rollback"]
