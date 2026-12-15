@@ -31,13 +31,14 @@ def test_report_covers_every_tier_and_is_deterministic() -> None:
 
 
 # Recorded on the code before the run statistics were added (naive bot, seed
-# 1234), re-recorded when difficulty 0 dropped to enemies.BASE_ENEMY_PERCENT.
+# 1234), re-recorded when difficulty 0 dropped to enemies.BASE_ENEMY_PERCENT
+# and when the Daemon farm kit started handing its cards over reworked.
 REFERENCE_FRESH = {"early": 1.0, "mid": 1.0, "elite": 0.9, "boss": 0.2}
 REFERENCE_IN_RUN = {
     "early": 1.0,
-    "mid": 0.8461538461538461,
-    "elite": 0.8,
-    "boss": 0.2222222222222222,
+    "mid": 0.8,
+    "elite": 0.6666666666666666,
+    "boss": 0.25,
 }
 REFERENCE_RUN_WIN_RATE = 0.0
 

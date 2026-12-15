@@ -35,7 +35,7 @@ KIT_CHOICES = 3
 # The kit a first run is sure to be offered, marked as the suggestion: one
 # idea that reads at a glance (infect, then hit harder), and above average
 # for both characters (balance-sim, story level, 2000 runs a kit: Dr. Chronos
-# 25%, the Vibe-Coder 29%; Daemon farm 17% / 21%).
+# 25%, the Vibe-Coder 29%; Daemon farm 22% / 22%).
 BEGINNER_KIT = "malware"
 DEAL_CHOICES = 3
 FORBIDDEN_MAX_HP = 5
@@ -48,6 +48,12 @@ class _KitSpec:
     name: str
     blurb: str
     cards: tuple[str, str]
+    # Cards the kit hands over already reworked (cards.upgrade_card): a slow
+    # plan needs a stronger start to keep up with the others.
+    upgraded: tuple[str, ...] = ()
+    # (card, its stand-in): where the run's pool holds the stand-in, the kit
+    # brings that instead - a character's own version of the same idea.
+    prefer: tuple[tuple[str, str], ...] = ()
 
 
 # A kit is offered only if both its cards are in the run's reward pool - so
@@ -58,12 +64,18 @@ KITS = (
         "Daemon farm",
         "Permanents that keep working: a Daemon hits every turn, a Botnet per permanent.",
         ("Daemon", "Botnet"),
+        # balance-sim, story level, 1500 runs: 17% plain for Dr. Chronos (the
+        # other kits 24-36%), 22% with both reworked; the Vibe-Coder 21 -> 22%
+        upgraded=("Daemon", "Botnet"),
     ),
     _KitSpec(
         "graveyard",
         "Graveyard",
         "Throw cards away on purpose, then bring the best ones back.",
         ("Brute Force", "Rollback"),
+        # The Vibe-Coder pays tokens for Rollback; his own Copy-Paste costs
+        # none (balance-sim, story level, 2000 runs: 16% -> 23%).
+        prefer=(("Rollback", "Copy-Paste"),),
     ),
     _KitSpec(
         "one_shot",
@@ -148,11 +160,19 @@ def roll_kits(rng: random.Random, pool: list[Card], first_run: bool = False) -> 
             id=k.id,
             name=k.name,
             blurb=k.blurb,
-            cards=[by_name[n] for n in k.cards],
+            cards=[_kit_card(k, n, by_name) for n in k.cards],
             recommended=first_run and k.id == BEGINNER_KIT,
         )
         for k in picked
     ]
+
+
+def _kit_card(kit: _KitSpec, name: str, by_name: dict[str, Card]) -> Card:
+    """One of the kit's cards as this run's pool has it: its stand-in where
+    the pool holds one, reworked if the kit hands it over so."""
+    stand_in = dict(kit.prefer).get(name)
+    card = by_name[stand_in] if stand_in in by_name else by_name[name]
+    return upgrade_card(card) if name in kit.upgraded else card
 
 
 def apply_kit(player: PlayerState, kit: StarterKit, program_mode: bool = False) -> list[Card]:

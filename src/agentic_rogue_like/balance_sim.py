@@ -846,7 +846,9 @@ def fresh_fights(cfg: SimConfig, bot: Bot, n: int, seed: int) -> dict[str, list[
                 base = with_affix(base, rng)
             if cfg.program and tier != "boss":
                 base = with_program_move(base)
-            enemy = escalate(base, _TIER_FLOOR[tier], NUM_FLOORS, difficulty=cfg.difficulty)
+            enemy = escalate(
+                base, _TIER_FLOOR[tier], NUM_FLOORS, difficulty=cfg.difficulty, program=cfg.program
+            )
             results[tier].append(fight(player, enemy, tier, bot, rng, program=cfg.program))
     return results
 
@@ -930,7 +932,7 @@ def simulate_run(cfg: SimConfig, bot: Bot, seed: int, bot_name: str = "smart") -
                 base = with_affix(base, rng, style)
             if cfg.program and node.type is not NodeType.BOSS:
                 base = with_program_move(base, style, player.deck)
-            enemy = escalate(base, node.floor, NUM_FLOORS, act, cfg.difficulty)
+            enemy = escalate(base, node.floor, NUM_FLOORS, act, cfg.difficulty, cfg.program)
             final = node.type is NodeType.BOSS and act >= NUM_ACTS
             result = fight(player, enemy, tier, bot, rng, act, cfg.program, final and cfg.omega)
             fights.append(result)

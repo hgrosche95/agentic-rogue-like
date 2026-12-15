@@ -392,6 +392,23 @@ Start-Permanente (#81, → 4 %) und kein Artefakt mehr zum Start (#85,
 → 2 %). Die Grundstärke von 83 % bringt Stufe 0 zurück auf das Ziel von
 rund 9 %.
 
+Im Programm-Modus treten die Gegner zusätzlich mit 92 % davon an
+(`enemies.PROGRAM_ENEMY_PERCENT`). Jeder Gegner bringt dort einen Zug gegen
+das Programm mit, und ein Programm trifft erst am Zugende. Bei voller Stärke
+lag der Modus weit unter Classic (Dr. Chronos, 1000 Runs):
+
+| | Classic | Programm, wie gespielt | Programm, beste Reihenfolge |
+| --- | --- | --- | --- |
+| Story, vorher | 26 % | 11 % | 19 % |
+| Story, mit 92 % | 26 % | 20 % | 28 % |
+| Stufe 0, vorher | 9 % | 4 % | – |
+| Stufe 0, mit 92 % | 9 % | 8 % | 14 % |
+
+Ein Mensch liegt zwischen „wie gespielt“ und „beste Reihenfolge“. Die
+Simulation im Programm-Modus ist rund 75-mal langsamer als in Classic
+(`program_preview` kopiert den Kampfzustand für jeden Zug), 1000 Runs
+dauern also gut eine Minute.
+
 Story und Stufe 0 sind von Anfang an offen. Jede weitere Stufe öffnet ein
 Sieg auf der Stufe darunter (`frontend/src/records.ts`). Gesperrte Stufen
 zeigen im Picker ein Schloss und nennen ihre Bedingung. Eine Stufe, die ein
@@ -983,8 +1000,8 @@ erscheinen Vibe-Coder- und Programm-Kits nur dort.
 
 | Kit | Karten | Für |
 | --- | --- | --- |
-| Daemon farm | Daemon, Botnet | Permanente |
-| Graveyard | Brute Force, Rollback | Friedhof |
+| Daemon farm | Daemon+, Botnet+ (verbessert) | Permanente |
+| Graveyard | Brute Force, Rollback (Vibe-Coder: Copy-Paste) | Friedhof |
 | One-shot | Payload, Undelete | Einmal-Karten |
 | Malware | Trojan, Worm | Malware |
 | Move fast | YOLO Deploy, Vibe Check | nur Vibe-Coder |
@@ -994,6 +1011,24 @@ erscheinen Vibe-Coder- und Programm-Kits nur dort.
 
 Kit-Karten zählen für die AGI als selbst gewählt (`style.py`), sie liest den
 Stil also schon ab dem ersten Kampf mit.
+
+Die Daemon-Farm bringt ihre Karten verbessert mit, weil Permanente in den
+kurzen Kämpfen (3–4 Züge) spät zahlen. Andere Kartenpaare oder weniger
+ersetzte Grundkarten halfen nicht. Beim Vibe-Coder ersetzt Copy-Paste im
+Graveyard-Kit den Rollback, weil es keine Tokens kostet
+(`_KitSpec.upgraded` / `prefer`). Run-Siegquote je Kit (Smart-Bot,
+Story-Stufe, 2000 Runs):
+
+| Kit | Dr. Chronos | Vibe-Coder |
+| --- | --- | --- |
+| Daemon farm | 17 → 22 % | 21 → 22 % |
+| Graveyard | 26 % | 16 → 23 % |
+| One-shot | 36 % | 25 % |
+| Malware | 25 % | 29 % |
+| Move fast | – | 21 % |
+| Rubber duck | – | 22 % |
+
+One-shot bleibt bei Dr. Chronos das stärkste Kit.
 
 **Angebot der AGI** – danach bietet die AGI drei von fünf Deals an, oder
 man lehnt ab. Jeder Deal wird beim Würfeln bis auf die Karte ausgerechnet,
