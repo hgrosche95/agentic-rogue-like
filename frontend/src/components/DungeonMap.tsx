@@ -3,6 +3,7 @@ import type { MapNode, NodeType } from "../api";
 import { sfx } from "../audio";
 import { layerLabel } from "../layers";
 import { NODE_STYLE } from "../nodeTypes";
+import { reachableFrom } from "../routes";
 
 // The call stack on narrow screens: layers climb bottom-to-top, siblings spread
 // left-right - a vertical ascent the player scrolls through. On wide
@@ -280,6 +281,11 @@ export function DungeonMap({
     for (const id of [originId, ...ahead]) if (leadsThere(id, seen)) route.add(id);
   }
 
+  // A next room pointed at: what a jump there can still lead to stands
+  // out, the rest of the way ahead steps back.
+  const branch = pointed && reachable.has(pointed) ? reachableFrom(nodes, pointed) : null;
+  const offBranch = (id: string) => branch !== null && ahead.has(id) && !branch.has(id);
+
   // the jump just made: a packet runs the trail from the room it left
   const [jump, setJump] = useState<{ from: string; to: string; id: number } | null>(null);
   const [lastCurrent, setLastCurrent] = useState(currentNodeId);
@@ -328,12 +334,14 @@ export function DungeonMap({
             const isNext = node.id === originId && reachable.has(targetId);
             const isAhead = onWay(node.id) && ahead.has(targetId);
             const onRoute = route.has(node.id) && route.has(targetId);
+            const onBranch = branch !== null && branch.has(node.id) && branch.has(targetId);
             const classes = [
               "map-path",
               walked && "is-walked",
               isNext && "is-next",
               isAhead && "is-ahead",
               onRoute && "is-route",
+              branch !== null && isAhead && !onBranch && !onRoute && "is-off-branch",
               !walked && !isAhead && "is-cut",
             ]
               .filter(Boolean)
@@ -385,6 +393,7 @@ export function DungeonMap({
             // a later room no trail from here leads to
             !isCurrent && !node.visited && node.floor > currentFloor && !ahead.has(node.id) && "is-cut",
             route.has(node.id) && node.id !== originId && "is-on-route",
+            offBranch(node.id) && "is-off-branch",
           ]
             .filter(Boolean)
             .join(" ");

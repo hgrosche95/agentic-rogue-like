@@ -1,14 +1,5 @@
 import type { PlayStyle } from "../api";
-
-const LABEL: Record<PlayStyle, string> = {
-  permanents: "Permanents",
-  graveyard: "Graveyard",
-  one_shot: "One-shots",
-  aggro: "Attacks",
-  turtle: "Blocking",
-  malware: "Malware",
-  program: "Control flow",
-};
+import { STYLE_LABEL as LABEL } from "../playStyles";
 
 // What the AGI has read from the cards the player chose (style.py): once one
 // style clearly leads, enemies and elite affixes start to answer it.

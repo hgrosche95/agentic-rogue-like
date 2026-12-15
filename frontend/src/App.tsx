@@ -631,6 +631,9 @@ function App() {
 
           <aside className="map-side">
             <JumpPanel
+              nodes={run.nodes}
+              hp={run.player.hp}
+              maxHp={run.player.max_hp}
               current={run.current_node}
               needsEnter={needsEnter}
               choices={run.available_choices}
@@ -694,6 +697,7 @@ function App() {
             offer={run.card_reward}
             deckSize={run.player.deck.length}
             deck={run.player.deck}
+            styleCounts={run.style_counts}
             disabled={isLoading}
             onPick={(cardIndex) => runAction(() => chooseCardReward(run.run_id, cardIndex))}
           />

@@ -113,6 +113,17 @@ export interface Card {
   token_cost: number;
   // program mode: the program ends after its line (Segfault)
   halts: boolean;
+  // on offer (reward, black market): how it fits the deck (fit.py)
+  fit?: CardFit | null;
+}
+
+// fit.CardFit: the hint under a card on offer - it fits a style the deck
+// has, grows with one (scales off it), or feeds none of them yet.
+export interface CardFit {
+  kind: "fits" | "grows" | "new";
+  style: PlayStyle | null;
+  label: string;
+  detail: string;
 }
 
 // Who a run is played as - see characters.py.
