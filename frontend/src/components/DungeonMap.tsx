@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState, type CSSProperties } from "react";
+import { useMemo, useState, type CSSProperties } from "react";
+import { useMediaQuery } from "../hooks/useMediaQuery";
 import type { MapNode, NodeType } from "../api";
 import { sfx } from "../audio";
 import { layerLabel } from "../layers";
@@ -16,16 +17,7 @@ const NODE_R = 15;
 const BOSS_R = 21;
 
 function useIsHorizontal(): boolean {
-  const [matches, setMatches] = useState(
-    () => typeof window !== "undefined" && window.matchMedia(HORIZONTAL_QUERY).matches,
-  );
-  useEffect(() => {
-    const mql = window.matchMedia(HORIZONTAL_QUERY);
-    const onChange = () => setMatches(mql.matches);
-    mql.addEventListener("change", onChange);
-    return () => mql.removeEventListener("change", onChange);
-  }, []);
-  return matches;
+  return useMediaQuery(HORIZONTAL_QUERY);
 }
 
 function nodeIndex(id: string): number {

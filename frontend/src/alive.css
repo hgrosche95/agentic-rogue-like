@@ -61,7 +61,7 @@
 .card-plus::after {
   content: "";
   position: absolute;
-  background: #e0ad52;
+  background: var(--gold);
   box-shadow: 0 0 0 2px #07051a;
   animation: plus-glint 0.6s steps(1) 1 both;
 }
@@ -88,7 +88,7 @@
   }
   75%,
   100% {
-    background: #e0ad52;
+    background: var(--gold);
   }
 }
 
@@ -109,10 +109,10 @@
   background: #d8d3ea;
 }
 .card-gem.rarity-uncommon {
-  background: #3fd6e8;
+  background: var(--cyan);
 }
 .card-gem.rarity-rare {
-  background: #e0ad52;
+  background: var(--gold);
 }
 
 /* the ring replaces the older gold double rule */
@@ -136,8 +136,8 @@
   translate: -50% 0;
   padding: 0 7px;
   border: 1px solid currentColor;
-  border-radius: 999px;
-  background: #0b0a1e;
+  border-radius: var(--radius-pill);
+  background: var(--bg-deep);
   font: 700 8.5px/1.5 var(--font-head);
   letter-spacing: 0.16em;
   text-transform: uppercase;
@@ -171,7 +171,7 @@
   gap: 0.45em;
   align-items: start;
   padding: 0.08em 0.3em 0.08em 0.15em;
-  border-radius: 4px;
+  border-radius: var(--radius-s);
   transition: opacity var(--dur, 0.3s) var(--ease-out, ease-out);
 }
 
@@ -204,10 +204,10 @@
   color: #6dffa8;
 }
 .monitor-line.is-malware .monitor-icon {
-  color: #5dff9b;
+  color: var(--safe);
 }
 .monitor-line.is-banish .monitor-icon {
-  color: #ff4f8b;
+  color: var(--accent-2);
 }
 .monitor-line.is-foe .monitor-icon {
   color: #b9f26b;
@@ -234,7 +234,7 @@
   color: var(--cyan);
 }
 .monitor-line .tok-malware {
-  color: #5dff9b;
+  color: var(--safe);
 }
 .monitor-line .tok-hp {
   color: #e8e6ff;
@@ -319,9 +319,9 @@
   right: -12px;
   z-index: 2;
   padding: 0 6px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--pile-glow);
-  color: #0b0a1e;
+  color: var(--bg-deep);
   font: 800 12px/1.35 var(--font-head);
   font-variant-numeric: tabular-nums;
   box-shadow: 0 0 12px var(--pile-glow);
@@ -597,7 +597,7 @@ a:focus-visible,
 summary:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 3px;
-  border-radius: 6px;
+  border-radius: var(--radius-s);
 }
 
 /* nothing to do: say so with the pointer too */
@@ -742,7 +742,7 @@ button.is-busy:disabled {
   height: 26px;
   padding: 0 8px 0 6px !important;
   border: 2px solid var(--cyan) !important;
-  border-radius: 7px 7px 13px 13px !important;
+  border-radius: var(--radius-s) var(--radius-s) var(--radius) var(--radius) !important;
   background: #062a35 !important;
   color: #dffbff !important;
   font-size: 13px !important;
@@ -767,12 +767,12 @@ button.is-busy:disabled {
   position: fixed;
   z-index: 52;
   padding: 1px 8px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   font: 800 14px/1.35 var(--font-head);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
   pointer-events: none;
-  color: #0b0a1e;
+  color: var(--bg-deep);
   box-shadow: 0 0 14px currentColor;
 }
 
@@ -785,8 +785,8 @@ button.is-busy:disabled {
   box-shadow: 0 0 14px #ff5c8a;
 }
 .effect-tick.is-malware {
-  background: #5dff9b;
-  box-shadow: 0 0 14px #5dff9b;
+  background: var(--safe);
+  box-shadow: 0 0 14px var(--safe);
 }
 .effect-tick.is-heal {
   background: #6dffa8;
@@ -801,7 +801,7 @@ button.is-busy:disabled {
   width: 32px;
   height: 32px;
   padding: 0;
-  border-radius: 9px;
+  border-radius: var(--radius);
 }
 
 /* the timer of an every-Nth-turn artifact: a badge on its corner */
@@ -811,7 +811,7 @@ button.is-busy:disabled {
   right: -7px;
   min-width: 15px;
   padding: 0 3px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   font-size: 9px;
   line-height: 15px;
   text-align: center;
@@ -834,7 +834,7 @@ button.is-busy:disabled {
 .map-node-loot path,
 .legend-loot path {
   fill: var(--gold);
-  stroke: #0b0a1e;
+  stroke: var(--bg-deep);
   stroke-width: 1.5;
 }
 
@@ -860,7 +860,7 @@ button.is-busy:disabled {
   right: auto;
   padding: 0 6px;
   background: var(--cyan);
-  color: #0b0a1e;
+  color: var(--bg-deep);
   font-size: 10px;
   letter-spacing: 0.12em;
   text-transform: uppercase;
@@ -1114,8 +1114,8 @@ button.is-busy:disabled {
   padding: 8px 11px 9px;
   border: 1px solid var(--line-strong, #4a4588);
   border-top: 3px solid var(--node, var(--accent));
-  border-radius: 8px;
-  background: var(--panel-solid, #0b0a1e);
+  border-radius: var(--radius-s);
+  background: var(--panel-solid, var(--bg-deep));
   box-shadow: 0 12px 28px rgba(0, 0, 0, 0.6);
   translate: -50% calc(-100% - 30px);
   pointer-events: none;
@@ -1412,7 +1412,7 @@ button.is-busy:disabled {
   width: 38px;
   height: 38px;
   border: 1px solid var(--gold);
-  border-radius: 9px;
+  border-radius: var(--radius);
   color: var(--gold);
   box-shadow: 0 0 10px color-mix(in srgb, var(--gold) 35%, transparent);
   opacity: 0;
@@ -1451,8 +1451,8 @@ button.is-busy:disabled {
   margin: -0.25rem 0 1rem;
   overflow: hidden;
   border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 10px;
-  background: #0b0a1e;
+  border-radius: var(--radius);
+  background: var(--bg-deep);
 }
 
 .room-header canvas {
@@ -1479,7 +1479,7 @@ button.is-busy:disabled {
 }
 
 .room-header.is-rest .room-header-line {
-  color: #5dff9b;
+  color: var(--safe);
 }
 
 .room-header.is-event .room-header-line {
@@ -1536,7 +1536,7 @@ button.is-busy:disabled {
   place-items: center;
   width: clamp(132px, 22vw, 196px);
   aspect-ratio: 1;
-  border-radius: 14px;
+  border-radius: var(--radius);
   background:
     radial-gradient(closest-side, color-mix(in srgb, var(--danger) 22%, transparent), transparent),
     #0a0818;

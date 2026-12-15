@@ -49,16 +49,16 @@
 }
 
 .challenge-shield.is-met {
-  border-color: #3ee08a;
+  border-color: var(--safe);
   box-shadow: inset 2px 2px 0 #1c6b45;
 }
 
 .challenge-shield.is-met .challenge-tag {
-  background: #3ee08a;
+  background: var(--safe);
 }
 
 .challenge-shield.is-met .challenge-progress {
-  color: #3ee08a;
+  color: var(--safe);
 }
 
 .challenge-shield.is-failed {

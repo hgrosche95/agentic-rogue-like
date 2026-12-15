@@ -1,9 +1,14 @@
 import { useState, type ReactNode } from "react";
 import { typingInterval, type HackerCommand } from "../hackerCommands";
+import { useMediaQuery } from "../hooks/useMediaQuery";
 import { isAgiLine, TYPE_INTERVAL_MS, useTyped } from "../typing";
 import { AgiText } from "./AgiText";
 
 const VISIBLE_LINES = 4;
+// Where the scene runs edge to edge (juice.css), the monitor has its glass to
+// itself. On a smaller screen the plates crowd it, so it folds into a button
+// on the glass and opens on a click.
+const WIDE_SCENE_QUERY = "(min-width: 1200px) and (min-height: 820px)";
 
 interface MonitorLine {
   text: string;
@@ -180,6 +185,17 @@ export function CombatMonitor({
   // same answer - every one that arrives after the monitor came up, once.
   const [firstNew] = useState(merged.length);
   const [typedAgi, setTypedAgi] = useState<ReadonlySet<number>>(() => new Set());
+  const wide = useMediaQuery(WIDE_SCENE_QUERY);
+  const [open, setOpen] = useState(false);
+  const fightLines = merged.filter((line) => !line.isCommand).length;
+  // how many lines of the fight were there when the log was last closed
+  const [seen, setSeen] = useState(fightLines);
+  const unseen = open ? 0 : Math.max(0, fightLines - seen);
+  const collapsed = !wide && !open;
+  const toggle = () => {
+    if (open) setSeen(fightLines);
+    setOpen(!open);
+  };
   const visible = merged.slice(-VISIBLE_LINES);
   const firstIndex = merged.length - visible.length;
   const last = merged.length - 1;
@@ -199,15 +215,22 @@ export function CombatMonitor({
   const latest = [...merged].reverse().find((line) => !line.isCommand)?.text ?? "";
 
   return (
-    <div className="arena-monitor">
+    <div className={`arena-monitor${wide ? "" : " is-foldable"}${collapsed ? " is-collapsed" : ""}`}>
       <p className="sr-only" aria-live="polite">
         {latest}
       </p>
-      <div className="monitor-title">
-        <span>Combat log</span>
-        <i aria-hidden="true" />
-      </div>
-      <div className="monitor-lines">
+      {wide ? (
+        <div className="monitor-title">
+          <span>Combat log</span>
+          <i aria-hidden="true" />
+        </div>
+      ) : (
+        <button type="button" className="monitor-toggle" aria-expanded={open} onClick={toggle}>
+          <span>{open ? "Close log" : "Log"}</span>
+          {unseen > 0 && <b>{unseen} new</b>}
+        </button>
+      )}
+      <div className="monitor-lines" hidden={collapsed}>
         {visible.map((line, i) => {
           const index = firstIndex + i;
           const split = splits.indexOf(index);
