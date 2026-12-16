@@ -2210,7 +2210,8 @@ button.is-primary:hover:not(:disabled),
 /* the enemy's number appears as the pulse comes out of the rift
    (hooks/useLagged ENEMY_HIT_MS) */
 .arena-popup.is-enemy.is-damage {
-  animation-delay: 0.55s;
+  /* after the hit-stop of a heavy hit (CombatArena) */
+  animation-delay: calc(0.55s + var(--stop, 0ms));
 }
 
 /* placed over each fighter's head from pixel/layout (see CombatArena) */
@@ -5466,4 +5467,52 @@ body > .field-slot.card-drag {
 
 .route-warning span {
   color: var(--text);
+}
+
+/* ---------- the killing blow (CombatArena, PixelScene.killingBlow) ---------- */
+/* the scene leans in on the enemy while the blow holds and it comes apart */
+.arena-stage.is-killcam .pixel-frame {
+  overflow: clip;
+}
+
+.arena-stage.is-killcam .pixel-canvas {
+  transform-origin: 76.7% 62%;
+  animation: killcam 1.7s var(--ease-in-out) var(--kill-at, 0.55s) both;
+}
+
+@keyframes killcam {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  20%,
+  72% {
+    transform: scale(1.14);
+  }
+}
+
+/* what the blow had left over, under its number */
+.arena-overkill {
+  position: absolute;
+  z-index: 4;
+  transform: translate(-50%, 0);
+  white-space: nowrap;
+  font-family: var(--font-head);
+  font-weight: 700;
+  font-size: clamp(12px, 1.6cqw, 18px);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--accent-2);
+  text-shadow: 0 0 3px var(--px-ink), 0 0 3px var(--px-ink), 0 0 14px var(--accent-2);
+  pointer-events: none;
+  animation: arena-popup-glide 1.2s var(--ease-out) calc(0.7s + var(--stop, 0ms)) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .arena-stage.is-killcam .pixel-canvas {
+    animation: none;
+  }
+  .arena-overkill {
+    animation: arena-popup-still 1.2s linear calc(0.7s + var(--stop, 0ms)) both;
+  }
 }

@@ -105,6 +105,14 @@ const MAX_PULSES = 6;
 // also the cap for every other shake.
 const HEAVY_SHAKE_STEPS = 12;
 const HEAVY_SHAKE_PX = 2;
+// Hit-stop: a heavy hit on the enemy holds the whole scene still this long
+// (7 steps, ~120 ms) - the enemy white and knocked back - before the shake;
+// the killing blow holds it longer (10 steps, ~170 ms). CombatArena waits
+// as long before the stage's flash and the damage number.
+const HIT_STOP_STEPS = 7;
+const KILL_STOP_STEPS = 10;
+export const HIT_STOP_MS = Math.round(HIT_STOP_STEPS * STEP_MS);
+export const KILL_STOP_MS = Math.round(KILL_STOP_STEPS * STEP_MS);
 
 // the cable from the keyboard down the pult and along the floor into the rift
 const CABLE: [number, number][] = [];
@@ -203,6 +211,8 @@ export class PixelScene {
   // -- enemy pose
   private ex = 0;
   private enemyFlash = 0;
+  // the enemy's pieces drift apart at this pace (killingBlow)
+  private slowDeath = false;
   private glitch = 0;
 
   // -- pools
@@ -274,6 +284,7 @@ export class PixelScene {
     this.enemyCanvas = this.spriteCanvas(sprite, false);
     this.enemyFlashCanvas = this.spriteCanvas(sprite, true);
     this.enemyDead = false;
+    this.slowDeath = false;
     this.enemyAppear = 24;
   }
 
@@ -585,7 +596,19 @@ export class PixelScene {
     if (side !== "enemy") return;
     this.enemyFlash = Math.max(this.enemyFlash, 8);
     this.ex = 7;
+    this.frozen = Math.max(this.frozen, HIT_STOP_STEPS);
     this.finalBoss?.hurt();
+  }
+
+  // The blow that kills the enemy, as it lands: a longer hit-stop with the
+  // enemy white, and its pieces (enemy_die, after it) drift apart slowly.
+  // With reduced motion it is simply gone, as before.
+  killingBlow() {
+    if (this.reducedMotion) return;
+    this.enemyFlash = Math.max(this.enemyFlash, 10);
+    this.ex = 7;
+    this.frozen = Math.max(this.frozen, KILL_STOP_STEPS);
+    this.slowDeath = true;
   }
 
   private shakeFor(steps: number, amp: number) {
@@ -890,7 +913,9 @@ export class PixelScene {
         const dx = ox + x - cx;
         const dy = oy + y - cy;
         const k = n++;
-        this.spawn(ox + x, oy + y, dx * 0.05 + (hash(k) - 0.5) * 0.6, -0.3 - hash(k * 3) * 0.9 + dy * 0.02, 40 + Math.floor(hash(k * 7) * 40), RAMP.cyan, 2, 0.01, p - 1);
+        const pace = this.slowDeath ? 0.5 : 1;
+        const life = (40 + Math.floor(hash(k * 7) * 40)) / pace;
+        this.spawn(ox + x, oy + y, (dx * 0.05 + (hash(k) - 0.5) * 0.6) * pace, (-0.3 - hash(k * 3) * 0.9 + dy * 0.02) * pace, Math.round(life), RAMP.cyan, 2, 0.01 * pace * pace, p - 1);
       }
     }
   }
