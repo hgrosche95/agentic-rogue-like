@@ -17,7 +17,8 @@ import { ENEMY_HIT_MS, PLAYER_HIT_MS } from "../hooks/useLagged";
 import { enemySprite } from "../pixel/enemySprite";
 import { FINAL_BOSS_INTENT_X } from "../pixel/finalBoss";
 import { ENEMY_X, FLOOR, PLAYER_X, pct } from "../pixel/layout";
-import type { Hero, PixelScene } from "../pixel/scene";
+import { HIT_STOP_MS, KILL_STOP_MS, type Hero, type PixelScene } from "../pixel/scene";
+import { overkill } from "../overkill";
 import { describeIntent } from "../readouts";
 import { tempoMs } from "../tempo";
 import { agiWords, isAgiLine, useTyped } from "../typing";
@@ -219,6 +220,7 @@ interface ProgramFx {
 
 const PROGRAM_FX_MS = 2000;
 
+
 // A hit of this much damage or more shakes the scene and makes the enemy
 // jerk back and blink (PixelScene.heavyHit).
 const HEAVY_HIT = 10;
@@ -270,20 +272,33 @@ function DamagePopup({
   delta,
   top,
   weight = 0,
+  stopMs = 0,
 }: {
   side: "player" | "enemy";
   delta: number;
   top: number;
   weight?: number;
+  // the hit-stop it waits out before it jumps up (CombatArena)
+  stopMs?: number;
 }) {
   const isHeal = delta > 0;
   return (
     <span
       className={`arena-popup is-${side} ${isHeal ? "is-heal" : "is-damage"}${heavyClass(weight)}`}
-      style={{ left: pct.x(side === "player" ? PLAYER_X : ENEMY_X), top: pct.y(top), "--w": weight } as CSSProperties}
+      style={
+        {
+          left: pct.x(side === "player" ? PLAYER_X : ENEMY_X),
+          top: pct.y(top),
+          "--w": weight,
+          "--stop": `${stopMs}ms`,
+        } as CSSProperties
+      }
     >
       {/* the enemy's number rolls up as the pulse lands (see .arena-popup) */}
-      <RollingNumber text={isHeal ? `+${delta}` : `${delta}`} delayMs={side === "enemy" && !isHeal ? 550 : 200} />
+      <RollingNumber
+        text={isHeal ? `+${delta}` : `${delta}`}
+        delayMs={side === "enemy" && !isHeal ? 550 + stopMs : 200}
+      />
     </span>
   );
 }
@@ -398,6 +413,12 @@ export function CombatArena({
   const shake = useCallback((side: Jolt["side"], weight: number) => {
     setJolt({ id: ++joltId.current, side, weight: Math.max(0, Math.min(1, weight)) });
   }, []);
+  // whether the hit now landing is the killing blow - read by the hit's own
+  // effect below, which runs after this one
+  const slainRef = useRef(slain);
+  useEffect(() => {
+    slainRef.current = slain;
+  }, [slain]);
   const onScene = useCallback((scene: PixelScene) => {
     sceneRef.current = scene;
   }, []);
@@ -448,15 +469,22 @@ export function CombatArena({
       if (hit.block > 0) showFx("block", `+${hit.block}`);
       if (hit.heal > 0) showFx("heal", `+${hit.heal}`);
       if (hit.dealt <= 0) return;
-      // as the line's pulse comes out of the rift
+      // as the line's pulse comes out of the rift - a heavy one holds the
+      // scene still first (hit-stop), and the flash and number wait for it
+      const heavy = hit.dealt >= HEAVY_HIT;
       window.setTimeout(() => {
         scene?.trigger("enemy_hurt");
         scene?.impact(hit.weight);
-        if (hit.dealt >= HEAVY_HIT) scene?.heavyHit("enemy");
+        if (heavy) scene?.heavyHit("enemy");
         sfx.play("impact");
-        shake("enemy", hit.weight);
-        showFx("damage", `-${hit.dealt}`, hit.weight);
-        if (hit.runs > 1) showFx("combo", `×${hit.runs}`);
+        window.setTimeout(
+          () => {
+            shake("enemy", hit.weight);
+            showFx("damage", `-${hit.dealt}`, hit.weight);
+            if (hit.runs > 1) showFx("combo", `×${hit.runs}`);
+          },
+          heavy ? tempoMs(HIT_STOP_MS) : 0,
+        );
       }, tempoMs(ENEMY_HIT_MS));
     },
     cardPlayed(type, value) {
@@ -481,11 +509,16 @@ export function CombatArena({
       scene.trigger("enemy_hurt", ENEMY_HIT_MS);
       // the heavier the hit, the harder the stage takes it
       const weight = -exchange.enemyDelta / Math.max(1, maxHp);
+      // a heavy hit holds the scene still first (hit-stop) - the killing
+      // blow longer - and the stage's flash waits for it
+      const heavy = -exchange.enemyDelta >= HEAVY_HIT;
+      const stop = slainRef.current ? KILL_STOP_MS : heavy ? HIT_STOP_MS : 0;
       timers.push(
         window.setTimeout(() => {
           scene.impact(weight);
-          if (-exchange.enemyDelta >= HEAVY_HIT) scene.heavyHit("enemy");
-          shake("enemy", weight);
+          if (heavy) scene.heavyHit("enemy");
+          if (slainRef.current) scene.killingBlow();
+          timers.push(window.setTimeout(() => shake("enemy", weight), tempoMs(stop)));
         }, tempoMs(ENEMY_HIT_MS)),
       );
     }
@@ -516,14 +549,21 @@ export function CombatArena({
   // The enemy comes apart once the killing blow has landed.
   useEffect(() => {
     if (!slain) return;
-    sceneRef.current?.trigger("enemy_die", ENEMY_HIT_MS + 150);
-    sfx.play("enemy_defeated", { delayMs: tempoMs(ENEMY_HIT_MS + 150) });
+    // after the killing blow's hit-stop (killingBlow, from the hit's effect)
+    sceneRef.current?.trigger("enemy_die", ENEMY_HIT_MS + KILL_STOP_MS + 150);
+    sfx.play("enemy_defeated", { delayMs: tempoMs(ENEMY_HIT_MS + KILL_STOP_MS + 150) });
   }, [slain]);
 
   const top = enemyTop(enemy);
+  const enemyHit = exchange && exchange.enemyDelta < 0 ? -exchange.enemyDelta : 0;
+  const hitStop = slain && enemyHit > 0 ? KILL_STOP_MS : enemyHit >= HEAVY_HIT ? HIT_STOP_MS : 0;
+  const over = slain && enemyHit > 0 ? overkill(log, enemyHit) : 0;
 
   return (
-    <div className="arena-stage">
+    <div
+      className={`arena-stage${slain && !prefersReducedMotion ? " is-killcam" : ""}`}
+      style={{ "--kill-at": `${tempoMs(ENEMY_HIT_MS)}ms` } as CSSProperties}
+    >
       <PixelStage onScene={onScene} followTempo>
         {!slain && <IntentMarker key={`${enemy.intent}-${enemy.intentMin}-${enemy.intentMax}`} enemy={enemy} />}
         <CombatMonitor lines={log} commands={commands} turn={turn} />
@@ -536,7 +576,16 @@ export function CombatArena({
                 delta={exchange.enemyDelta}
                 top={top - 6}
                 weight={-exchange.enemyDelta / Math.max(1, maxHp)}
+                stopMs={hitStop}
               />
+            )}
+            {over > 0 && (
+              <span
+                className="arena-overkill"
+                style={{ left: pct.x(ENEMY_X), top: pct.y(top + 12), "--stop": `${hitStop}ms` } as CSSProperties}
+              >
+                Overkill +{over}
+              </span>
             )}
             {exchange.playerDelta !== 0 && <DamagePopup side="player" delta={exchange.playerDelta} top={PLAYER_FX_TOP} />}
           </div>
