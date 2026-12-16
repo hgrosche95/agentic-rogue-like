@@ -788,6 +788,7 @@ function App() {
               id: "rest",
               when: Boolean(run.rest),
               target: ".rest-options",
+              clear: ".rest-screen h2",
               title: "A safehouse",
               text: "Pick one: heal, upgrade a card for good, or delete one. A thinner deck draws your best cards more often.",
             },
