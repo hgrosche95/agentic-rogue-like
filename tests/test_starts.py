@@ -1,7 +1,7 @@
 import random
 
 from agentic_rogue_like import starts
-from agentic_rogue_like.characters import character_reward_pool
+from agentic_rogue_like.characters import character_reward_pool, profile
 from agentic_rogue_like.engine import choose_deal, choose_kit, new_run
 from agentic_rogue_like.models import Character, DealKind, Rarity
 from agentic_rogue_like.starts import BEGINNER_KIT, roll_kits
@@ -233,3 +233,38 @@ def test_the_vibe_coders_graveyard_kit_brings_copy_paste(monkeypatch) -> None:
         "Copy-Paste",
     ]
     assert [c.name for c in _kit("graveyard").cards] == ["Brute Force", "Rollback"]
+
+
+def _deck_after_kit(kit_id: str, character: Character, program_mode: bool = False) -> list[str]:
+    from agentic_rogue_like.models import PlayerState
+
+    deck = profile(character).deck()
+    player = PlayerState(hp=45, max_hp=45, deck=deck, character=character)
+    pool = character_reward_pool(character, program_mode)
+    kit = next(k for k in _all_kits(pool) if k.id == kit_id)
+    starts.apply_kit(player, kit, program_mode)
+    return [c.name for c in player.deck]
+
+
+def _all_kits(pool):
+    old = starts.KIT_CHOICES
+    starts.KIT_CHOICES = len(starts.KITS)
+    try:
+        return roll_kits(random.Random(0), pool)
+    finally:
+        starts.KIT_CHOICES = old
+
+
+def test_dr_chronos_gives_up_every_firewall_for_the_one_shot_kit() -> None:
+    # his Kernel Panic feeds both its cards (see starts.KITS)
+    after = _deck_after_kit("one_shot", Character.CHRONOS)
+    assert after.count("Firewall") == 0
+    assert after.count("Exploit") == 1
+    assert {"Payload", "Undelete"} <= set(after)
+
+
+def test_the_one_shot_kit_swaps_the_usual_basics_otherwise() -> None:
+    assert _deck_after_kit("malware", Character.CHRONOS).count("Firewall") == 1
+    assert _deck_after_kit("one_shot", Character.CHRONOS, program_mode=True).count("Firewall") == 2
+    vibe = _deck_after_kit("one_shot", Character.VIBE_CODER)
+    assert vibe.count("Make It Safe") == 2

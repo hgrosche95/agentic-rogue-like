@@ -1016,20 +1016,24 @@ Stil also schon ab dem ersten Kampf mit.
 Die Daemon-Farm bringt ihre Karten verbessert mit, weil Permanente in den
 kurzen Kämpfen (3–4 Züge) spät zahlen. Andere Kartenpaare oder weniger
 ersetzte Grundkarten halfen nicht. Beim Vibe-Coder ersetzt Copy-Paste im
-Graveyard-Kit den Rollback, weil es keine Tokens kostet
-(`_KitSpec.upgraded` / `prefer`). Run-Siegquote je Kit (Smart-Bot,
-Story-Stufe, 2000 Runs):
+Graveyard-Kit den Rollback, weil es keine Tokens kostet. Beim One-shot-Kit
+gibt Dr. Chronos alle drei Firewalls ab statt zwei: Sein Kernel Panic
+verbannt die Permanenten auf einen Schlag, und davon leben Payload (+4 je
+verbannte Karte) wie Undelete – ohne die dritte Firewall fällt er von 35 auf
+24 % (`_KitSpec.upgraded` / `prefer` / `replaces`). Run-Siegquote je Kit
+(Smart-Bot, Story-Stufe, 2000–3000 Runs):
 
 | Kit | Dr. Chronos | Vibe-Coder |
 | --- | --- | --- |
 | Daemon farm | 17 → 22 % | 21 → 22 % |
 | Graveyard | 26 % | 16 → 23 % |
-| One-shot | 36 % | 25 % |
+| One-shot | 35 → 24 % | 25 % |
 | Malware | 25 % | 29 % |
 | Move fast | – | 21 % |
 | Rubber duck | – | 22 % |
 
-One-shot bleibt bei Dr. Chronos das stärkste Kit.
+Im Programm-Modus behält Dr. Chronos seine Regel (2 Angriffe, 1 Block); dort
+liegt One-shot mit 25 % im Feld der anderen Kits.
 
 **Angebot der AGI** – danach bietet die AGI drei von fünf Deals an, oder
 man lehnt ab. Jeder Deal wird beim Würfeln bis auf die Karte ausgerechnet,
