@@ -78,6 +78,11 @@ jobs:
         working-directory: frontend
         run: npm run lint
 
+      # the plain logic (src/**/*.test.ts), in happy-dom for localStorage
+      - name: Unit tests
+        working-directory: frontend
+        run: npm test
+
       # tsc -b && vite build - catches type errors as well as bundling ones.
       - name: Typecheck and build
         working-directory: frontend
