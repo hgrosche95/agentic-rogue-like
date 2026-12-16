@@ -59,6 +59,8 @@ def _win_boss(run, rng) -> None:
 def test_beating_the_first_boss_opens_act_two() -> None:
     run = new_run(seed=5)
     rng = random.Random(5)
+    # past the start, so the kit and the deal picked at random don't count
+    run.kit_offer = run.agi_deals = None
     deck_size = len(run.player.deck)
 
     _win_boss(run, rng)

@@ -54,6 +54,10 @@ class _KitSpec:
     # (card, its stand-in): where the run's pool holds the stand-in, the kit
     # brings that instead - a character's own version of the same idea.
     prefer: tuple[tuple[str, str], ...] = ()
+    # (character, what it takes out): where a kit swaps other basics than
+    # _KIT_REPLACES for a character - classic play only, a program keeps
+    # _PROGRAM_KIT_REPLACES.
+    replaces: tuple[tuple[Character, tuple[tuple[CardType, int], ...]], ...] = ()
 
 
 # A kit is offered only if both its cards are in the run's reward pool - so
@@ -82,6 +86,11 @@ KITS = (
         "One-shot",
         "A Payload that grows with every card used up, and Undelete to bring one back.",
         ("Payload", "Undelete"),
+        # Dr. Chronos's Kernel Panic banishes his permanents all at once, and
+        # both kit cards feed on that: balance-sim, story level, 3000 runs put
+        # him at 35% with it (the other kits 19-26%, the Vibe-Coder's 25%).
+        # All three Firewalls go instead of two: 24%.
+        replaces=((Character.CHRONOS, ((CardType.ATTACK, 1), (CardType.BLOCK, 3))),),
     ),
     _KitSpec(
         "malware",
@@ -178,9 +187,13 @@ def _kit_card(kit: _KitSpec, name: str, by_name: dict[str, Card]) -> Card:
 def apply_kit(player: PlayerState, kit: StarterKit, program_mode: bool = False) -> list[Card]:
     """Swap the basics out for the kit's cards; returns the cards removed."""
     removed: list[Card] = []
-    replaces = _PROGRAM_KIT_REPLACES if program_mode else _KIT_REPLACES
-    for card_type, count in replaces[player.character]:
-        removed += _basics(player.deck, card_type)[-count:]
+    replaces = (_PROGRAM_KIT_REPLACES if program_mode else _KIT_REPLACES)[player.character]
+    spec = next((k for k in KITS if k.id == kit.id), None)
+    if spec is not None and not program_mode:
+        replaces = dict(spec.replaces).get(player.character, replaces)
+    for card_type, count in replaces:
+        if count > 0:
+            removed += _basics(player.deck, card_type)[-count:]
     for card in removed:
         player.deck.remove(card)
     for template in kit.cards:

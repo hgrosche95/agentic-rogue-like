@@ -99,7 +99,8 @@ def test_leaving_closes_the_shop() -> None:
 
 def test_resolve_node_opens_and_closes_the_shop_and_can_buy() -> None:
     run = new_run(5)
-    run.artifact_offer = None
+    # past the start: a deal picked at random could pay credits of its own
+    run.artifact_offer = run.kit_offer = run.agi_deals = None
     run.nodes[run.current_node_id] = MapNode(id=run.current_node_id, floor=0, type=NodeType.SHOP)
     run.player.gold = 200
     seen = []

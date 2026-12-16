@@ -164,11 +164,13 @@ REFERENCE_SMART_FRESH = {
     "elite": (1.0, 4.6, 23.666666666666668),
     "boss": (0.9333333333333333, 7.866666666666666, 32.8),
 }
+# Re-recorded when Dr. Chronos's One-shot kit took his third Firewall too
+# (starts.KITS): the runs that draw that kit start from another deck.
 REFERENCE_SMART_IN_RUN = {
     "early": 1.0,
-    "mid": 0.7272727272727273,
-    "elite": 0.6666666666666666,
-    "boss": 0.5,
+    "mid": 0.75,
+    "elite": 0.6,
+    "boss": 0.4,
 }
 
 
