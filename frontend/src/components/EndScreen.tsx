@@ -114,7 +114,7 @@ function EnemyPixel({ name, tier, setting, scale, maxHp, attack, finalBoss }: {
       maxHp: maxHp ?? tierStats.maxHp,
       attack: attack ?? tierStats.attack,
       setting,
-      finalBoss: finalBoss ?? tier === "boss",
+      finalBoss: finalBoss ?? false,
     });
   }, [name, tier, setting, maxHp, attack, finalBoss]);
   useEffect(() => {
@@ -275,12 +275,14 @@ function RunProgress({ outcome, level, depth, won, tip }: {
   );
 }
 
-function groupDefeated(defeated: DefeatedEnemy[]): { name: string; tier: string; count: number }[] {
-  const byName = new Map<string, { name: string; tier: string; count: number }>();
+type DefeatedGroup = { name: string; tier: string; final_boss?: boolean; count: number };
+
+function groupDefeated(defeated: DefeatedEnemy[]): DefeatedGroup[] {
+  const byName = new Map<string, DefeatedGroup>();
   for (const enemy of defeated) {
     const entry = byName.get(enemy.name);
     if (entry) entry.count += 1;
-    else byName.set(enemy.name, { name: enemy.name, tier: enemy.tier, count: 1 });
+    else byName.set(enemy.name, { name: enemy.name, tier: enemy.tier, final_boss: enemy.final_boss, count: 1 });
   }
   return [...byName.values()];
 }
@@ -481,7 +483,13 @@ export function EndScreen({ run, onRestart, onRunLost }: {
           <ul>
             {defeated.map((enemy, i) => (
               <li key={enemy.name} style={{ "--i": i } as CSSProperties} data-tip={enemy.name} tabIndex={0}>
-                <EnemyPixel name={enemy.name} tier={enemy.tier} setting={run.setting} scale={0.5} />
+                <EnemyPixel
+                  name={enemy.name}
+                  tier={enemy.tier}
+                  setting={run.setting}
+                  scale={0.5}
+                  finalBoss={enemy.final_boss}
+                />
                 {enemy.count > 1 && <b>×{enemy.count}</b>}
               </li>
             ))}

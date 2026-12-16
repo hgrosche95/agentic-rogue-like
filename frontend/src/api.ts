@@ -572,6 +572,8 @@ export interface DefeatedEnemy {
   name: string;
   tier: string;
   act: number;
+  // the run's last boss, drawn hand-made (an act's boss is a "boss" tier too)
+  final_boss?: boolean;
 }
 
 // models.RunStats: what the run collected as it went (stats.py). `seen_deck`

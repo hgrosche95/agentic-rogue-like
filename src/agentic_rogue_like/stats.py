@@ -139,6 +139,7 @@ def fold_tally(
                 name=enemy.name,
                 tier=tier_for(node.floor, node.type, run.act),
                 act=run.act,
+                final_boss=enemy.id == FINAL_BOSS_ID,
             )
         )
     else:
@@ -168,8 +169,9 @@ def stamp_end(run: RunState) -> None:
 def record_fight(run: RunState, state: CombatState, node: MapNode, victory: bool) -> None:
     """Fold a finished interactive fight into the run's stats.
 
-    Called after engine._finish_combat: the fight's turn count is the state's
-    own, and stamp_end marks a run this fight ended."""
+    Called before engine._finish_combat, which moves the run to the next act
+    at an act boss - so the entry names the act the fight was in - and the
+    caller stamps the end (stamp_end) after it. The fight's turn count is
+    the state's own."""
     state.tally.turns = state.turn
     fold_tally(run, state.tally, node, state.enemy, victory)
-    stamp_end(run)

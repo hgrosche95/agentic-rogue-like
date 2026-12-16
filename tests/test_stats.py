@@ -80,6 +80,23 @@ def test_won_fight_records_defeated_enemy() -> None:
     assert entry.tier == tier_for(node.floor, node.type, run.act)
 
 
+def test_act_boss_is_recorded_in_its_own_act() -> None:
+    # the win moves the run on to the next act; the entry keeps the act the
+    # fight was in, and only the run's last boss is marked final
+    run = _started()
+    run.nodes[run.current_node_id].type = NodeType.BOSS
+    rng = random.Random(1)
+    state = start_combat_node(run, rng)
+    state.enemy_hp = 1
+    state.hand = [_card("Exploit")]
+    play_combat_card(run, state, 0, 0, rng)
+    finalize_combat(run, state, rng)
+
+    assert run.act == 2
+    entry = run.stats.defeated[0]
+    assert (entry.act, entry.tier, entry.final_boss) == (1, "boss", False)
+
+
 def test_lost_fight_adds_no_defeated() -> None:
     run = _started()
     rng = random.Random(1)

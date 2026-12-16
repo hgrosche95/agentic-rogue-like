@@ -641,6 +641,9 @@ class DefeatedEnemy(BaseModel):
     # One of stats.TIERS: "early", "mid", "elite" or "boss".
     tier: str
     act: int
+    # The run's last boss (enemies.FINAL_BOSS_ID), which draws hand-made -
+    # an act's boss before it is a "boss" tier like it, but drawn as usual.
+    final_boss: bool = False
 
 
 class RunStats(BaseModel):
