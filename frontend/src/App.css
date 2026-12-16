@@ -154,8 +154,27 @@ body {
 .era-track {
   display: flex;
   align-items: center;
+  justify-content: center;
   gap: 4px;
-  justify-self: center;
+  /* it takes only the room the logo and the stats leave it (the middle
+     column), and drops pips, then itself, as that room runs out */
+  container-type: inline-size;
+  min-width: 0;
+}
+
+@container (max-width: 400px) {
+  .era-track i {
+    display: none;
+  }
+  .era-text {
+    margin-left: 0;
+  }
+}
+
+@container (max-width: 190px) {
+  .era-text {
+    display: none;
+  }
 }
 
 .era-track i {
@@ -260,19 +279,16 @@ body {
   gap: 8px;
 }
 
-/* the era pips need the room the logo leaves them */
-@media (max-width: 1380px) {
-  .era-track i {
-    display: none;
-  }
-  .era-text {
-    margin-left: 0;
+/* the logo keeps its full width beside the era (see .era-track) */
+@media (min-width: 761px) {
+  .topbar > .brand {
+    min-width: max-content;
   }
 }
 
-/* narrower still, the era moves out of the header for good: the map shows
-   it, and so does each HUD plate in a fight */
-@media (max-width: 1180px) {
+/* on a phone the era leaves the header: the map shows it, and so does each
+   HUD plate in a fight */
+@media (max-width: 760px) {
   .era-track {
     display: none;
   }
@@ -4801,10 +4817,21 @@ body > .field-slot.card-drag {
   pointer-events: none;
 }
 
-/* a first-time hint about a window (a shop, a safehouse): over it */
+/* a first-time hint about a window (a shop, a safehouse): over it - and
+   over the top bar (z-index 35), where a phone's tall window pushes it */
 .coach-ring.is-raised,
 .coach-bubble.is-raised {
-  z-index: 32;
+  z-index: 36;
+}
+
+/* ... and only once that window has opened out of its seam (overlay-open) */
+.coach-ring.is-raised,
+.coach-bubble.is-raised {
+  animation-delay: 0.35s;
+}
+
+.coach-ring.is-raised {
+  animation: coach-in 0.25s ease-out 0.35s both, coach-pulse 1.6s ease-in-out 0.6s infinite;
 }
 
 .coach-ring {
@@ -4899,7 +4926,8 @@ body > .field-slot.card-drag {
 
 @media (prefers-reduced-motion: reduce) {
   .coach-ring,
-  .coach-bubble {
+  .coach-bubble,
+  .coach-ring.is-raised {
     animation: none;
   }
 }

@@ -206,3 +206,35 @@
     height: 136px;
   }
 }
+
+/* Card rewards and the black market on a phone: the cards about the deck
+   view's size, two to a row, instead of one big card per screen */
+@media (max-width: 520px) {
+  .hand-card.reward-card {
+    width: 132px;
+    height: 182px;
+  }
+  .reward-card .card-header {
+    font-size: 0.95rem;
+  }
+  .reward-card .card-body {
+    font-size: 0.82rem;
+  }
+  .reward-cards,
+  .shop-cards,
+  .reward-screen > .reward-cards:not(.shop-cards) {
+    gap: 14px 10px;
+  }
+  .reward-screen > .reward-cards:not(.shop-cards) {
+    padding: 1.2rem 0.4rem 1.4rem;
+  }
+  .reward-slot,
+  .shop-item {
+    width: 132px;
+  }
+  .reward-slot .card-fit,
+  .shop-item .card-fit {
+    width: 100%;
+    padding: 6px 7px;
+  }
+}
