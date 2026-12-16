@@ -229,7 +229,7 @@ Balance nachvollziehbar ist, bevor ein Agent anfängt, Content hineinzugeneriere
 ## Stack
 
 Python, Pydantic (State + Tool-Schemas), LangGraph + Groq (Agent), FastAPI +
-Uvicorn (Web-API), React + Vite + TypeScript (Frontend), pytest, ruff,
+Uvicorn (Web-API), React + Vite + TypeScript (Frontend), pytest, Vitest, ruff,
 Docker, Azure Container Apps + Static Web Apps (Deployment). Optional statt
 Groq: ein selbst per LoRA/QLoRA fein-getuntes Qwen2.5-1.5B, quantisiert
 (GGUF) und lokal über Ollama serviert — siehe `training/`.
@@ -271,6 +271,7 @@ uv run agentic-rogue-like-api   # FastAPI auf http://localhost:8000
 cd frontend
 npm install
 npm run dev                     # Vite-Dev-Server, meist http://localhost:5173
+npm test                        # Unit-Tests der Frontend-Logik (Vitest, src/**/*.test.ts)
 ```
 
 Die API erlaubt standardmäßig nur `http://localhost:5173` per CORS
@@ -1134,7 +1135,8 @@ Registry-Secret im Repo. Zwei Deploys laufen nie gleichzeitig
 (`concurrency`): ein neuer Push wartet, bis der laufende fertig ist.
 
 Vor dem Deploy läuft `.github/workflows/ci.yml` als erster Job: `ruff check`
-und `pytest` fürs Backend, `oxlint` und `tsc -b && vite build` fürs Frontend.
+und `pytest` fürs Backend, `oxlint`, die Unit-Tests (`npm test`, Vitest)
+und `tsc -b && vite build` fürs Frontend.
 Schlägt etwas fehl, wird nichts deployt. Derselbe Workflow läuft auch auf
 jedem Pull Request und jedem Push auf andere Branches als `master`. Geprüft
 werden mit ruff nur `src/` und `tests/` — die Render-Skripte unter
