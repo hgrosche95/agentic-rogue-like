@@ -2135,9 +2135,13 @@ def _apply_action_effect(
     state.field = _empty_field(state)
     damage = round(card.value * len(destroyed) * multiplier)
     absorbed, dealt = _damage_enemy(state, damage)
+    # past its block, as an attack's line says it (the frontend reads it)
+    through = ""
+    if absorbed > 0:
+        through = f" - {state.enemy.name}'s block absorbs {absorbed}, {dealt} gets through"
     return (
         f"You play {card.name}, destroying {len(destroyed)} permanent card(s) for "
-        f"{damage} damage. {state.enemy.name} at {state.enemy_hp} integrity."
+        f"{damage} damage{through}. {state.enemy.name} at {state.enemy_hp} integrity."
         + _banish(state, destroyed, rng)
     )
 

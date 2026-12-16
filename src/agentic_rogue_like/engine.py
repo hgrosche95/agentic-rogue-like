@@ -688,12 +688,16 @@ def finalize_combat(run: RunState, state: CombatState, rng: random.Random) -> No
     """Call once state.enemy_hp <= 0 or run.player.hp <= 0 to close out an interactive fight."""
     node = run.nodes[run.current_node_id]
     victory = run.player.hp > 0
+    # Recorded before _finish_combat moves the run on to the next act at an
+    # act boss (as auto_resolve_combat does), so its entry names the act the
+    # fight was in; the end stamp follows the status change.
+    record_fight(run, state, node, victory)
     _finish_combat(run, node, state.enemy.name, victory=victory, rng=rng)
     if (line := settle_challenge(state, run.player, victory)) is not None:
         if state.challenge.status == "met":
             run.player.gold += state.challenge.reward
         run.history.append(line)
-    record_fight(run, state, node, victory)
+    stamp_end(run)
 
 
 # How often the AGI sets a test before a normal or elite fight.

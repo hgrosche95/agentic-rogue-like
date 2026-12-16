@@ -111,6 +111,15 @@ def test_failsafe_goes_off_when_kernel_panic_destroys_it() -> None:
     assert state.enemy.hp - state.enemy_hp == 19
 
 
+def test_kernel_panic_says_what_gets_past_the_block() -> None:
+    # the line the frontend reads an overkill from
+    state, player = _fight()
+    _play(state, player, "Daemon", 0)
+    state.enemy_block = 3
+    line = _play(state, player, "Kernel Panic", 1)
+    assert "for 5 damage - Foe's block absorbs 3, 2 gets through. Foe at" in line
+
+
 def test_failsafe_goes_off_when_it_is_uninstalled_or_banished() -> None:
     state, player = _fight()
     _play(state, player, "Failsafe", 0)
