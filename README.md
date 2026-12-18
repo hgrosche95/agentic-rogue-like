@@ -405,10 +405,13 @@ lag der Modus weit unter Classic (Dr. Chronos, 1000 Runs):
 | Stufe 0, vorher | 9 % | 4 % | – |
 | Stufe 0, mit 92 % | 9 % | 8 % | 14 % |
 
-Ein Mensch liegt zwischen „wie gespielt“ und „beste Reihenfolge“. Die
-Simulation im Programm-Modus ist rund 75-mal langsamer als in Classic
-(`program_preview` kopiert den Kampfzustand für jeden Zug), 1000 Runs
-dauern also gut eine Minute.
+Ein Mensch liegt zwischen „wie gespielt“ und „beste Reihenfolge“. Ein Run
+im Programm-Modus dauert in der Simulation etwa dreimal so lange wie in
+Classic (rund 16 statt 5 ms): Der Bot schaut vor jeder Karte, was das
+Programm anrichten wird, und spielt es dafür auf einer Kopie des Kampfes
+durch. Diese Kopie teilt sich die Karten, Artefakte und den Gegner mit dem
+echten Kampf, weil keine Regel sie direkt ändert (`combat.program_trial`);
+das machte sie gut doppelt so schnell.
 
 Story und Stufe 0 sind von Anfang an offen. Jede weitere Stufe öffnet ein
 Sieg auf der Stufe darunter (`frontend/src/records.ts`). Gesperrte Stufen

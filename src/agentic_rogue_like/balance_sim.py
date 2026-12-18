@@ -50,7 +50,6 @@ threat() best predicts the damage those fights dealt (see calibrate_threat).
 from __future__ import annotations
 
 import argparse
-import copy
 import itertools
 import json
 import random
@@ -89,6 +88,7 @@ from .combat import (
     overflows,
     play_card,
     program_preview,
+    program_trial,
     run_program,
     start_combat,
     take_back,
@@ -542,7 +542,7 @@ def _program_score(state: CombatState, player: PlayerState, rng: random.Random) 
     """What running the queued program right now is worth, tried on copies:
     the damage it deals (a kill above all), the incoming damage it blocks
     and the HP it heals or costs."""
-    trial, me = copy.deepcopy(state), player.model_copy(deep=True)
+    trial, me = program_trial(state, player)
     trial_rng = random.Random()
     trial_rng.setstate(rng.getstate())
     incoming_before = incoming_damage(trial)[1]

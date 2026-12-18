@@ -420,6 +420,20 @@ def test_the_preview_shows_what_the_program_will_do() -> None:
     assert program_preview(classic, player).enemy_hp == 100
 
 
+def test_the_preview_leaves_the_fight_as_it_was() -> None:
+    # The preview plays the program out on copies that share the cards
+    # (combat.program_trial): a Kernel Panic that banishes the background,
+    # damage, block, Malware and an artifact must still leave the real fight
+    # alone.
+    state, player = _fight(artifact="Hot Path")
+    _queue(state, player, "Overclock", "Exploit", "Firewall", "Kernel Panic", "Trojan")
+    before = (state.model_dump(), player.model_dump())
+    preview = program_preview(state, player)
+    program_what_if(state, player, _card("Exploit"), 4)
+    assert preview.enemy_hp < 100
+    assert (state.model_dump(), player.model_dump()) == before
+
+
 def test_ship_it_counts_every_card_played_this_turn() -> None:
     # Queued first, it still runs after two other cards were played.
     assert _damage_dealt("Ship It", "Exploit", "Exploit") == 20 + 5  # and a Burst
