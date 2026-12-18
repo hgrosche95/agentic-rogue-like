@@ -48,6 +48,7 @@ Two ways to drive this engine:
 
 from __future__ import annotations
 
+import copy
 import random
 from enum import StrEnum
 
@@ -1644,6 +1645,25 @@ class ProgramPreview(BaseModel):
     steps: list[ProgramStep] = Field(default_factory=list)
 
 
+def program_trial(state: CombatState, player: PlayerState) -> tuple[CombatState, PlayerState]:
+    """Copies of a fight and its player to play a program out on, apart from
+    the real ones. Everything is copied deep but the cards, the artifacts and
+    the enemy: no rule ever edits one of those in place - a card that changes
+    is replaced, an enemy is only built before the fight - so the copies'
+    piles, hand, lines, deck and artifact lists hold the very same objects.
+    Copying them was nearly all of a preview's time (the balance simulator
+    previews several times a turn, the API once a card)."""
+    memo: dict[int, object] = {id(state.enemy): state.enemy}
+    for model in (state, player):
+        for name in type(model).model_fields:
+            value = getattr(model, name)
+            if isinstance(value, list):
+                for item in value:
+                    if isinstance(item, Card | Artifact):
+                        memo[id(item)] = item
+    return copy.deepcopy(state, memo), copy.deepcopy(player, memo)
+
+
 def program_preview(state: CombatState, player: PlayerState) -> ProgramPreview:
     """What the queued program will have done by the time the enemy acts -
     run on copies, so planning a program can see its outcome (the enemy's
@@ -1658,7 +1678,7 @@ def program_preview(state: CombatState, player: PlayerState) -> ProgramPreview:
             player_hp=player.hp,
             player_block=state.player_block,
         )
-    trial, me = state.model_copy(deep=True), player.model_copy(deep=True)
+    trial, me = program_trial(state, player)
     steps: list[ProgramStep] = []
     run_program(trial, me, random.Random(0), steps)
     return ProgramPreview(
@@ -1682,7 +1702,7 @@ def program_what_if(
     cards that change no line."""
     if not state.program_mode:
         return None
-    trial = state.model_copy(deep=True)
+    trial, me = program_trial(state, player)
     if queues(state, card):
         if slot_taken(state, slot, card) or slot in state.locked_slots:
             return None
@@ -1693,7 +1713,7 @@ def program_what_if(
     else:
         return None
     steps: list[ProgramStep] = []
-    run_program(trial, player.model_copy(deep=True), random.Random(0), steps)
+    run_program(trial, me, random.Random(0), steps)
     values: list[int | None] = [None] * len(state.program)
     for step in steps:
         values[step.slot] = step.dealt or step.block or step.heal
