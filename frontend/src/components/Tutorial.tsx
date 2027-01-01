@@ -25,7 +25,7 @@ interface Step {
   advanceOn?: "play" | "end";
 }
 
-const INTENT = ".vs-hud.is-enemy .intent-badge";
+const INTENT = ".arena-intent";
 
 const STEPS: Record<TutorialMode, Step[]> = {
   program: [

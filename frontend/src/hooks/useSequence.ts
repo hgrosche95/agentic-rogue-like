@@ -1,4 +1,4 @@
-import { useCallback, useRef } from "react";
+import { useCallback, useEffect, useRef } from "react";
 
 // Timed steps of an animation the player may cut short (a click on the arena,
 // Space): each step runs at its time - or, skipped, all the ones still to
@@ -40,5 +40,12 @@ export function useSequence() {
     return true;
   }, []);
 
-  return { after, skip, skipping };
+  // A rejected move must not run the remaining steps as a skip would.
+  const cancel = useCallback(() => {
+    for (const step of steps.current) window.clearTimeout(step.timer);
+    steps.current = [];
+  }, []);
+  useEffect(() => cancel, [cancel]);
+
+  return { after, skip, skipping, cancel };
 }

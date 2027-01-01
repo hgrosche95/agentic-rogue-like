@@ -1170,20 +1170,7 @@ button.is-busy:disabled {
   }
 }
 
-/* ---------- a jump: a packet runs the trail ---------- */
-.map-packet circle {
-  fill: #e8fdff;
-}
-
-.map-packet .map-packet-glow {
-  fill: var(--cyan);
-  filter: blur(4px);
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .map-packet {
-    display: none;
-  }
   .map-preview {
     animation: none;
   }
@@ -1201,7 +1188,7 @@ button.is-busy:disabled {
   text-transform: uppercase;
   color: var(--text-dim, #8f8ac7);
   opacity: 0;
-  animation: reward-owned-in 0.4s var(--ease-out, ease-out) calc(var(--flip-at, 400ms) + 500ms) forwards;
+  animation: reward-owned-in 0.4s var(--ease-out, ease-out) calc(var(--flip-at) + var(--flip-ms) * 0.85) forwards;
 }
 
 @keyframes reward-owned-in {

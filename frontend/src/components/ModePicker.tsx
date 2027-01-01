@@ -31,6 +31,7 @@ export function ModePicker({
           <button
             key={mode.label}
             disabled={disabled}
+            aria-pressed={mode.program === program}
             className={mode.program === program ? "is-selected" : undefined}
             onClick={() => onSelect(mode.program)}
           >

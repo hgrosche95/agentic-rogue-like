@@ -286,8 +286,9 @@ const SOUNDS: Record<SfxName, Sound> = {
   select(g, t) {
     tone(g, t, { type: "square", freq: 1200, to: 1500, dur: 0.035, gain: 0.06, attack: 0.001 });
   },
-  card_flight(g, t) {
-    noise(g, t, { dur: 0.3, gain: 0.1, filter: "bandpass", freq: 500, to: 3500, q: 1.5, attack: 0.08 });
+  card_flight(g, t, { durationMs = 250 }) {
+    const dur = durationMs / 1000;
+    noise(g, t, { dur, gain: 0.1, filter: "bandpass", freq: 500, to: 3500, q: 1.5, attack: dur * 0.25 });
   },
   map_select(g, t) {
     // a route plotted on the terminal: a tick, then two confirming beeps

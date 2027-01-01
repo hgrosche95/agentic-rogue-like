@@ -1,9 +1,11 @@
+import { motifFor, type Motif } from "./pixel/anomaly";
 import type { EventOptionView, RunView } from "./api";
 
 // What an event did, shown on its own before the map comes back: the choice,
 // what came of it (the line the engine wrote into the history), and every
 // number that moved as a chip - instead of leaving it to the run log.
 export interface EventOutcome {
+  motif: Motif;
   label: string;
   text: string;
   changes: { label: string; tone: "gain" | "loss" | "card" }[];
@@ -44,5 +46,5 @@ export function eventOutcome(before: RunView, after: RunView, option: EventOptio
   for (const artifact of now.artifacts) {
     if (!known.has(artifact.id)) changes.push({ label: `◆ ${artifact.name}`, tone: "gain" });
   }
-  return { label: option.label, text, changes };
+  return { motif: motifFor(before.pending_event?.description ?? ""), label: option.label, text, changes };
 }

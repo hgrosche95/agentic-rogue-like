@@ -19,7 +19,7 @@ export const KEYBOARD = { x: 67, y: 62, w: 12 };
 export const ENEMY_X = 184;
 
 // the monitor glass hanging over the rift - the combat log is drawn over it
-export const MONITOR = { x: 80, y: 6, w: 80, h: 32 };
+export const MONITOR = { x: 84, y: 6, w: 72, h: 30 };
 
 export const pct = {
   x: (x: number) => `${((x / WIDTH) * 100).toFixed(3)}%`,

@@ -1,3 +1,4 @@
+import { TIMINGS } from "./animationTimings";
 import type { Card } from "./api";
 import { tempoMs } from "./tempo";
 
@@ -6,7 +7,7 @@ import { tempoMs } from "./tempo";
 // Dr. Chronos types every command in about this long, whatever its length -
 // short enough not to stall the fight (at the normal tempo, see tempo.ts). The
 // card only resolves once he is done.
-export const TYPING_MS = 600;
+export const TYPING_MS = TIMINGS.typing.duration;
 
 export function typingInterval(text: string): number {
   return tempoMs(TYPING_MS) / Math.max(1, text.length);

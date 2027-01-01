@@ -366,7 +366,7 @@ export function ProgramLines({
         onPointerEnter={() => onPoint(line, true)}
         onPointerLeave={() => onPoint(line, false)}
       >
-        {aimedHere ? (
+        {aimedHere && !locked ? (
           <SlotPreview index={line} card={aimedCard} low={aimedLow} />
         ) : (
           <LineLabel index={line} hot={hot} />
@@ -422,8 +422,8 @@ export function ProgramLines({
         ))}
         {aims ? (
           <span className="background-hint">
-            {PERMANENT_CARD_TYPES.includes(aimedCard.type) ? "+ install" : "run now"}
-            {cardSelected && (
+            {locked ? "background" : PERMANENT_CARD_TYPES.includes(aimedCard.type) ? "+ install" : "run now"}
+            {cardSelected && !locked && (
               <kbd className="key-hint" aria-hidden="true">
                 B
               </kbd>

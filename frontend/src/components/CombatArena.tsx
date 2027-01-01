@@ -1,3 +1,4 @@
+import { useSequence } from "../hooks/useSequence";
 import {
   useCallback,
   useEffect,
@@ -10,10 +11,10 @@ import {
 } from "react";
 import { intentAttacks, type CardType, type EnemyIntentType, type MirrorKind } from "../api";
 import { sfx } from "../audio";
-import type { HackerCommand } from "../hackerCommands";
 import type { HpExchange } from "../hooks/useHpExchange";
 import { useCountUp } from "../hooks/useCountUp";
 import { ENEMY_HIT_MS, PLAYER_HIT_MS } from "../hooks/useLagged";
+import { PLAYER_HEAL_MS } from "../animationTimings";
 import { enemySprite } from "../pixel/enemySprite";
 import { FINAL_BOSS_INTENT_X } from "../pixel/finalBoss";
 import { ENEMY_X, FLOOR, PLAYER_X, pct } from "../pixel/layout";
@@ -22,7 +23,6 @@ import { overkill } from "../overkill";
 import { describeIntent } from "../readouts";
 import { tempoMs } from "../tempo";
 import { agiWords, isAgiLine, useTyped } from "../typing";
-import { CombatMonitor } from "./CombatMonitor";
 import { PixelStage } from "./PixelStage";
 import { type BodyShape, type Feature } from "./enemyShape";
 
@@ -87,6 +87,7 @@ export interface ProgramHit {
 export interface ArenaHandle {
   // a program line ran (or was cut off)
   programHit(hit: ProgramHit): void;
+  cancelProgram(): void;
   // Enter was hit on a played card
   cardPlayed(type: CardType, value: number): void;
   // the server answered an end of turn
@@ -197,7 +198,10 @@ function IntentMarker({ enemy }: { enemy: ArenaEnemy }) {
     <div
       className={`arena-intent ${kind} is-${enemy.intent}`}
       style={{ left: pct.x(enemy.finalBoss ? FINAL_BOSS_INTENT_X : ENEMY_X), top: pct.y(enemyTop(enemy) - 2) }}
-      title={title}
+      tabIndex={0}
+      data-tip-term={enemy.intentName ?? enemy.intent}
+      data-tip={title}
+      aria-label={title}
     >
       <IntentIcon intent={enemy.intent} />
       <b>{amount}</b>
@@ -282,6 +286,9 @@ function DamagePopup({
   stopMs?: number;
 }) {
   const isHeal = delta > 0;
+  const delayMs = side === "player"
+    ? tempoMs(isHeal ? PLAYER_HEAL_MS : PLAYER_HIT_MS)
+    : isHeal ? 200 : tempoMs(ENEMY_HIT_MS + stopMs);
   return (
     <span
       className={`arena-popup is-${side} ${isHeal ? "is-heal" : "is-damage"}${heavyClass(weight)}`}
@@ -290,14 +297,14 @@ function DamagePopup({
           left: pct.x(side === "player" ? PLAYER_X : ENEMY_X),
           top: pct.y(top),
           "--w": weight,
-          "--stop": `${stopMs}ms`,
+          animationDelay: `${delayMs}ms`,
         } as CSSProperties
       }
     >
       {/* the enemy's number rolls up as the pulse lands (see .arena-popup) */}
       <RollingNumber
         text={isHeal ? `+${delta}` : `${delta}`}
-        delayMs={side === "enemy" && !isHeal ? 550 + stopMs : 200}
+        delayMs={delayMs}
       />
     </span>
   );
@@ -360,7 +367,6 @@ export function CombatArena({
   status,
   exchange,
   log,
-  commands,
   typing,
   slain = false,
   onContinue,
@@ -368,7 +374,6 @@ export function CombatArena({
   contextFull = false,
   playerMaxHp = 50,
   programMode = false,
-  turn,
   phaseSign = null,
   children,
   ref,
@@ -377,9 +382,6 @@ export function CombatArena({
   status: ArenaStatus;
   exchange: HpExchange | null;
   log: string[];
-  commands: HackerCommand[];
-  // the fight's current turn, for the log's round dividers
-  turn?: number;
   typing: boolean;
   slain?: boolean;
   onContinue?: () => void;
@@ -398,6 +400,7 @@ export function CombatArena({
   ref?: Ref<ArenaHandle>;
 }) {
   const sceneRef = useRef<PixelScene | null>(null);
+  const programEffects = useSequence();
   const [programFx, setProgramFx] = useState<ProgramFx[]>([]);
   const fxId = useRef(0);
   const showFx = useCallback((kind: ProgramFx["kind"], text: string, weight?: number) => {
@@ -452,6 +455,10 @@ export function CombatArena({
 
   useImperativeHandle(ref, () => ({
     scene: () => sceneRef.current,
+    cancelProgram() {
+      programEffects.cancel();
+      setProgramFx([]);
+    },
     programHit(hit) {
       const scene = sceneRef.current;
       if (hit.cut) {
@@ -461,10 +468,10 @@ export function CombatArena({
       }
       if (hit.combo) {
         const name = hit.combo;
-        window.setTimeout(() => {
+        programEffects.after(tempoMs(ENEMY_HIT_MS), () => {
           showFx("combo", `★ ${name}`);
           sfx.play("rare_reveal");
-        }, tempoMs(ENEMY_HIT_MS));
+        });
       }
       if (hit.block > 0) showFx("block", `+${hit.block}`);
       if (hit.heal > 0) showFx("heal", `+${hit.heal}`);
@@ -472,20 +479,17 @@ export function CombatArena({
       // as the line's pulse comes out of the rift - a heavy one holds the
       // scene still first (hit-stop), and the flash and number wait for it
       const heavy = hit.dealt >= HEAVY_HIT;
-      window.setTimeout(() => {
+      programEffects.after(tempoMs(ENEMY_HIT_MS), () => {
         scene?.trigger("enemy_hurt");
         scene?.impact(hit.weight);
         if (heavy) scene?.heavyHit("enemy");
         sfx.play("impact");
-        window.setTimeout(
-          () => {
-            shake("enemy", hit.weight);
-            showFx("damage", `-${hit.dealt}`, hit.weight);
-            if (hit.runs > 1) showFx("combo", `×${hit.runs}`);
-          },
-          heavy ? tempoMs(HIT_STOP_MS) : 0,
-        );
-      }, tempoMs(ENEMY_HIT_MS));
+        programEffects.after(heavy ? tempoMs(HIT_STOP_MS) : 0, () => {
+          shake("enemy", hit.weight);
+          showFx("damage", `-${hit.dealt}`, hit.weight);
+          if (hit.runs > 1) showFx("combo", `×${hit.runs}`);
+        });
+      });
     },
     cardPlayed(type, value) {
       sceneRef.current?.trigger(type, 0, value);
@@ -532,7 +536,7 @@ export function CombatArena({
         }, tempoMs(PLAYER_HIT_MS)),
       );
     }
-    if (exchange.playerDelta > 0) scene.trigger("player_healed", 350);
+    if (exchange.playerDelta > 0) scene.trigger("player_healed", PLAYER_HEAL_MS);
     return () => timers.forEach((t) => window.clearTimeout(t));
   }, [exchange, maxHp, playerMaxHp, shake]);
 
@@ -564,9 +568,8 @@ export function CombatArena({
       className={`arena-stage${slain && !prefersReducedMotion ? " is-killcam" : ""}`}
       style={{ "--kill-at": `${tempoMs(ENEMY_HIT_MS)}ms` } as CSSProperties}
     >
-      <PixelStage onScene={onScene} followTempo>
+      <PixelStage onScene={onScene} followTempo combatLighting>
         {!slain && <IntentMarker key={`${enemy.intent}-${enemy.intentMin}-${enemy.intentMax}`} enemy={enemy} />}
-        <CombatMonitor lines={log} commands={commands} turn={turn} />
         <AgiBubble log={log} />
         {exchange && (
           <div key={exchange.id} className="arena-fx" aria-hidden="true">
@@ -582,7 +585,7 @@ export function CombatArena({
             {over > 0 && (
               <span
                 className="arena-overkill"
-                style={{ left: pct.x(ENEMY_X), top: pct.y(top + 12), "--stop": `${hitStop}ms` } as CSSProperties}
+                style={{ left: pct.x(ENEMY_X), top: pct.y(top + 12), animationDelay: `${tempoMs(ENEMY_HIT_MS + hitStop + 150)}ms` } as CSSProperties}
               >
                 Overkill +{over}
               </span>

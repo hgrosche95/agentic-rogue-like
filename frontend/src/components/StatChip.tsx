@@ -4,32 +4,14 @@ export type ChipIcon = "block" | "armor" | "malware" | "exposed" | "throttled";
 
 function ChipGlyph({ icon }: { icon: ChipIcon }) {
   return (
-    <svg viewBox="0 0 20 20" aria-hidden="true" className="chip-icon">
-      {icon === "block" && <path d="M10 2.6 16 5v4.4c0 4-2.7 6.6-6 8-3.3-1.4-6-4-6-8V5Z" />}
-      {icon === "armor" && (
-        <>
-          <path d="M3.5 5.5h13v4c0 3.6-2.8 6.2-6.5 7.5-3.7-1.3-6.5-3.9-6.5-7.5Z" />
-          <path d="M10 5.5V17M3.5 9.5h13" />
-        </>
-      )}
-      {icon === "malware" && (
-        <>
-          <circle cx="10" cy="10" r="3.2" />
-          <path d="M10 2.5v4M10 13.5v4M2.5 10h4M13.5 10h4M4.7 4.7l2.4 2.4M12.9 12.9l2.4 2.4M15.3 4.7l-2.4 2.4M7.1 12.9l-2.4 2.4" />
-        </>
-      )}
-      {icon === "exposed" && (
-        <>
-          <path d="M2 10s3-5.5 8-5.5S18 10 18 10s-3 5.5-8 5.5S2 10 2 10Z" />
-          <circle cx="10" cy="10" r="2.4" />
-        </>
-      )}
-      {icon === "throttled" && (
-        <>
-          <path d="M3.5 14a7 7 0 1 1 13 0" />
-          <path d="M10 13.5 6.5 8.5" />
-        </>
-      )}
+    <svg viewBox="0 0 10 10" aria-hidden="true" className="chip-icon" shapeRendering="crispEdges">
+      <path fill="currentColor" stroke="none" fillRule="evenodd" d={{
+        block: "M1 2H4V1H6V2H9V6H8V7H7V8H6V9H4V8H3V7H2V6H1Z",
+        armor: "M1 1H3V3H7V1H9V5H8V9H2V5H1ZM3 5V6H7V5Z",
+        malware: "M2 1H3V2H7V1H8V3H9V8H7V6H6V8H4V6H3V8H1V3H2ZM3 3V5H4V3ZM6 3V5H7V3Z",
+        exposed: "M0 4H2V3H3V2H7V3H8V4H10V6H8V7H7V8H3V7H2V6H0ZM3 3V7H7V3ZM4 4H6V6H4Z",
+        throttled: "M1 1H9V3H8V4H7V6H8V7H9V9H1V7H2V6H3V4H2V3H1ZM3 2V3H4V4H6V3H7V2Z",
+      }[icon]} />
     </svg>
   );
 }
@@ -82,7 +64,7 @@ export function StatChip({
       data-tip-term={tipTerm}
     >
       <ChipGlyph icon={icon} />
-      {label} <b>{shown}</b>
+      <span className="chip-label">{label}</span> <b>{shown}</b>
     </span>
   );
 }

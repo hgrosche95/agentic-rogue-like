@@ -2,8 +2,8 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type Ref 
 import { HEIGHT, WIDTH } from "../pixel/layout";
 import { PixelScene } from "../pixel/scene";
 import { tempoSpeed } from "../tempo";
+import { STEP_MS } from "../animationTimings";
 
-const STEP_MS = 1000 / 60;
 // With no event playing the scene only breathes - its ambient motion moves
 // at 12-15 Hz anyway - so it is drawn and blitted every second simulation
 // step then (30 fps), half the GPU uploads of the big display canvas.
@@ -23,6 +23,7 @@ export function PixelStage({
   className,
   onScene,
   followTempo = false,
+  combatLighting = false,
   children,
   ref,
 }: {
@@ -33,12 +34,13 @@ export function PixelStage({
   // play the scene's events at the combat tempo (see tempo.ts) - only while
   // one runs, so the idle scene keeps breathing at its own pace
   followTempo?: boolean;
+  combatLighting?: boolean;
   children?: ReactNode;
   ref?: Ref<HTMLDivElement>;
 }) {
   const outerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const [scene] = useState(() => new PixelScene());
+  const [scene] = useState(() => new PixelScene(combatLighting));
   const [size, setSize] = useState({ css: 0, factor: 1, cssW: 0, cssH: 0 });
 
   useLayoutEffect(() => {
