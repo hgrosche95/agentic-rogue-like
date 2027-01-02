@@ -1,4 +1,6 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import type { ActionAnimation } from "../hooks/useRunAction";
+import { ENEMY_RELEASE_MS, programSchedule, TIMINGS } from "../animationTimings";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import {
   intentAttacks,
   PERMANENT_CARD_TYPES,
@@ -17,7 +19,7 @@ import { TYPING_MS, commandFor, type HackerCommand } from "../hackerCommands";
 import { useCardDrag } from "../hooks/useCardDrag";
 import { useHandFlip, useStableHandKeys } from "../hooks/useHandMotion";
 import { useHpExchange } from "../hooks/useHpExchange";
-import { ENEMY_HIT_MS, PLAYER_HIT_MS, useLagged } from "../hooks/useLagged";
+import { ENEMY_HIT_MS, PLAYER_HIT_MS, useLagged, usePlayerHp } from "../hooks/useLagged";
 import { useSequence } from "../hooks/useSequence";
 import { describeIntent, rangeText, STATUS_TEXT } from "../readouts";
 import { StatChip } from "./StatChip";
@@ -29,8 +31,8 @@ import { RIFT_WAIT_MS } from "../pixel/scene";
 import { CardFace, type Readout } from "./CardFace";
 import { CombatHelp, HelpButton } from "./CombatHelp";
 import { ChallengeShield } from "./ChallengeShield";
-import { CombatArena, IntentIcon, type ArenaHandle } from "./CombatArena";
-import { HeroPortrait } from "./HeroPortrait";
+import { CombatArena, type ArenaHandle } from "./CombatArena";
+import { CombatMonitor } from "./CombatMonitor";
 import { BossIntro, TurnBanner } from "./CombatBanners";
 import { banishCount, programPlan, queues, runsNow } from "../program";
 import { hasSeenTutorial } from "../tutorial";
@@ -198,6 +200,7 @@ function HpBar({
     <span className={`hp-row${block > 0 ? " has-block" : ""}`}>
       <StatChip className="hp-shield" icon="block" label="" value={block} tip={`${block} block: soaks that much of the next hit, then it is gone.`} tipTerm="Block" />
     <span className={`hud-bar is-${side}${lethal ? " is-lethal" : ""}${block > 0 ? " is-shielded" : ""}`}>
+      <i className="hp-trail" style={{ transform: `translateX(${percent - 100}%)` }} />
       {/* slid along rather than resized, so the bar's motion stays off layout */}
       <span style={{ transform: `translateX(${percent - 100}%)` }} />
       {after < percent && <i className="hud-ghost" style={{ left: `${after}%`, width: `${percent - after}%` }} />}
@@ -301,10 +304,6 @@ function fanStyle(index: number, count: number): CSSProperties {
   return { "--rot": `${rot}deg`, "--lift": `${lift}px` } as CSSProperties;
 }
 
-// how long each program line stays lit while the program runs - long enough
-// for its card animation to play out before the next line starts (at the
-// normal tempo, see tempo.ts)
-const PROGRAM_STEP_MS = 1100;
 // how long the turn summary stays up after the program has run
 const SUMMARY_MS = 6000;
 
@@ -356,13 +355,22 @@ export function CombatPanel({
   log: string[];
   disabled: boolean;
   enemySlain?: boolean;
-  onPlayCard: (handIndex: number, slotIndex: number, banishIndices?: number[]) => void;
-  onEndTurn: (discardIndices: number[]) => void;
+  onPlayCard: (handIndex: number, slotIndex: number, banishIndices: number[] | undefined, animation: ActionAnimation) => void;
+  onEndTurn: (discardIndices: number[], animation: ActionAnimation) => void;
   onMoveQueued?: (fromSlot: number, toSlot: number) => void;
   onTakeBack?: (zone: "program" | "field", index: number) => void;
   onContinue?: () => void;
 }) {
-  const [selectedHandIndex, setSelectedHandIndex] = useState<number | null>(null);
+  // A play renumbers the hand. Follow the actual copy, even among identical
+  // cards, and forget the selection if it leaves the hand or the turn ends.
+  const [selection, setSelection] = useState<{ id: string; turn: number } | null>(null);
+  const selected = selection && selection.turn === combat.turn && !enemySlain
+    ? combat.hand.find((card) => card.id === selection.id)
+    : undefined;
+  if (selection && !selected) setSelection(null);
+  const selectedHandIndex = selected?.hand_index ?? null;
+  // A press that began during a play must never become a quick-play on release.
+  const busyPress = useRef<{ id: string; turn: number; selectable: boolean } | null>(null);
   // the free slot the pointer rests on while a card is selected
   const [pointedSlot, setPointedSlot] = useState<number | null>(null);
   // Over the hand limit, ending the turn first asks which cards to discard.
@@ -392,10 +400,10 @@ export function CombatPanel({
   const choosing = discarding !== null || banishing !== null;
   const rawExchange = useHpExchange(player.hp, combat.enemy_hp);
   // the bars move when the hit lands, not when the server answers
-  const shownPlayerHp = useLagged(player.hp, tempoMs(PLAYER_HIT_MS));
+  const shownPlayerHp = usePlayerHp(player.hp);
   const laggedEnemyHp = useLagged(combat.enemy_hp, tempoMs(ENEMY_HIT_MS));
-  // Program mode plays the program out line by line before the turn goes to
-  // the server: the enemy's bar follows the lines (`programHp`, for the table
+  // Program mode plays the program out line by line while the server resolves
+  // the turn: the enemy's bar follows the lines (`programHp`, for the table
   // it was run on, until the server's own HP has caught up), and the server's
   // answer then only shows what the program didn't already (`programDone`:
   // the HP it took, credited to the next HP exchange).
@@ -403,14 +411,15 @@ export function CombatPanel({
   const [programDone, setProgramDone] = useState<{ after: number; hp: number } | null>(null);
   const shownEnemyHp =
     programHp && (programHp.on === combat || laggedEnemyHp !== combat.enemy_hp) ? programHp.hp : laggedEnemyHp;
-  const exchange =
+  // Banner and hand updates must not restart a pending impact in CombatArena.
+  const exchange = useMemo(() =>
     rawExchange && programDone && rawExchange.id === programDone.after + 1 && rawExchange.enemyDelta < 0
       ? { ...rawExchange, enemyDelta: Math.min(0, rawExchange.enemyDelta + programDone.hp) }
-      : rawExchange;
+      : rawExchange, [rawExchange, programDone]);
   const [commands, setCommands] = useState<HackerCommand[]>([]);
   const [typing, setTyping] = useState(false);
-  // Program mode: the line lit up while the program runs, before the end of
-  // the turn goes to the server - and the queued card picked up to move,
+  // Program mode: the line lit up while the program runs, while the server
+  // resolves the turn - and the queued card picked up to move,
   // which, like the discard picks, belongs to the table it was picked on.
   const [running, setRunning] = useState<number | null>(null);
   // the lines that have run already, dimmed as the program moves on - for the
@@ -448,7 +457,7 @@ export function CombatPanel({
   // It belongs to the table it was played on, like the discard picks: the
   // killing blow leaves the table disabled for good, and the card left in
   // hand by then must not stay hidden.
-  const [played, setPlayed] = useState<{ on: PendingCombatView; handIndex: number; slotIndex: number } | null>(
+  const [played, setPlayed] = useState<{ on: PendingCombatView; handIndex: number; slotIndex: number; banish?: number[] } | null>(
     null,
   );
   const pending = busy && played?.on === combat ? played : null;
@@ -458,7 +467,13 @@ export function CombatPanel({
   const handMore = useMoreToTheRight(handRef, combat.hand.length);
   // the hand as it is laid out: the card just played has already left it
   const handKeys = useStableHandKeys(combat.hand);
-  const laidOut = combat.hand.filter((card) => card.hand_index !== pending?.handIndex);
+  const laidOut = combat.hand.filter((card) =>
+    card.hand_index !== pending?.handIndex && !pending?.banish?.includes(card.hand_index),
+  );
+  // Only a card play leaves the rest of this hand available for planning.
+  // During turn resolution the player can still inspect the cards.
+  const canPreselect = Boolean(pending && !choosing && !enemySlain);
+  const inspectOnly = busy && !canPreselect;
   useHandFlip(handRef, laidOut.map((card) => handKeys[combat.hand.indexOf(card)]).join(" "));
   const arenaRef = useRef<ArenaHandle>(null);
   const fieldRef = useRef<HTMLDivElement>(null);
@@ -489,6 +504,8 @@ export function CombatPanel({
   const sequence = useSequence();
   // What the table looked like when the turn was ended, to tell once the
   // server answers whether the daemon fired and the enemy's blow got through.
+  const { after: afterImpact, cancel: cancelImpact } = useSequence();
+  const [reaction, setReaction] = useState<string | null>(null);
   const endTurnFrom = useRef<{ combat: PendingCombatView; hp: number } | null>(null);
   // A boss walks on with a title card - once, as its fight opens; then (or
   // right away in any other fight) the first turn's banner. Each new turn
@@ -545,7 +562,11 @@ export function CombatPanel({
   useEffect(() => {
     const from = shownTurn.current;
     shownTurn.current = combat.turn;
-    if (combat.turn > from && !enemySlain) yourTurn(combat.turn, PLAYER_HIT_MS + 450);
+    if (combat.turn > from && !enemySlain) {
+      const previous = endTurnFrom.current?.combat;
+      const attack = previous && intentAttacks(previous.enemy_intent, previous.enemy_intent_hits);
+      yourTurn(combat.turn, attack ? tempoMs(PLAYER_HIT_MS + 300) : 800);
+    }
   }, [combat.turn, enemySlain, yourTurn]);
 
   // a boss entering its next phase shakes the whole table for a moment
@@ -622,35 +643,45 @@ export function CombatPanel({
     endTurnFrom.current = null;
     const daemon = before.combat.field.some((card) => card?.type === "turret");
     const attacked = intentAttacks(before.combat.enemy_intent, before.combat.enemy_intent_hits) && !enemySlain;
+    const startHp = before.combat.program_preview?.player_hp ?? before.hp;
+    const damage = Math.max(0, startHp - player.hp);
+    cancelImpact();
+    setReaction(null);
+    if (attacked) {
+      setReaction("ENEMY TURN");
+      afterImpact(tempoMs(PLAYER_HIT_MS), () => setReaction(damage ? `${damage} DMG` : "BLOCKED"));
+      afterImpact(tempoMs(PLAYER_HIT_MS + 1050), () => setReaction(null));
+    }
     arenaRef.current?.enemyTurn({
       attacked,
-      blocked: player.hp >= before.hp,
+      blocked: damage === 0,
       braced: ["defend", "charge"].includes(before.combat.enemy_intent) && !enemySlain,
       daemon,
     });
     if (daemon) sfx.play("daemon_tick");
     if (!attacked) return;
-    sfx.play("enemy_attack", { delayMs: tempoMs(150) });
+    sfx.play("enemy_attack", { delayMs: tempoMs(ENEMY_RELEASE_MS) });
     // a hit through the block is voiced by the HP exchange (useHpExchange)
-    if (player.hp >= before.hp && before.combat.player_block > 0) sfx.play("block_absorb", { delayMs: tempoMs(300) });
-  }, [combat, player.hp, enemySlain]);
+    if (!damage && before.combat.player_block > 0) sfx.play("block_absorb", { delayMs: tempoMs(PLAYER_HIT_MS) });
+  }, [combat, player.hp, enemySlain, afterImpact, cancelImpact]);
 
   function endTurn() {
+    if (busy) return;
     sfx.play("click");
     if (excess > 0 && discarding === null) {
-      setSelectedHandIndex(null);
+      setSelection(null);
       setDiscarding([]);
       return;
     }
     if (discarding !== null && discarding.length !== excess) return;
-    setMoves((m) => ({ ...m, turns: m.turns + 1 }));
     const picks = discarding ?? [];
     const steps = combat.program_preview?.steps ?? [];
     const taken = combat.enemy_hp - (steps.at(-1)?.enemy_hp ?? combat.enemy_hp);
-    const finish = () => {
+    const confirm = () => {
+      setMoves((m) => ({ ...m, turns: m.turns + 1 }));
       endTurnFrom.current = { combat, hp: player.hp };
       if (programMode) setTurnSummary(summarizeTurn(combat, player.artifacts));
-      // the enemy's move, called out while the server works the turn out -
+      // Announce the confirmed turn -
       // unless the program has already taken it down
       if (!(combat.program_preview && combat.program_preview.enemy_hp <= 0)) {
         const move = describeIntent(
@@ -667,60 +698,74 @@ export function CombatPanel({
         showBanner({ kind: "phase", title: "Clean exit", sub: "Program terminated the target", ms: PHASE_BANNER_MS });
       }
       setProgramDone(taken > 0 ? { after: rawExchange?.id ?? 0, hp: taken } : null);
-      onEndTurn(picks);
       setDiscarding(null);
     };
-    setMovingLine(null);
-    setProgramHp(null);
-    // the lines that run, up to and including an interrupt's cut
-    const cutAt = steps.findIndex((s) => s.outcome === "cut");
-    const shown = (cutAt < 0 ? steps : steps.slice(0, cutAt + 1)).filter((s) => s.outcome !== "skipped");
-    if (shown.length === 0) {
-      finish();
-      return;
-    }
-    // Run the program: each line lights up in turn and lands - its damage
-    // over the enemy, its block over Dr. Chronos, a shake as heavy as the hit -
-    // then the server works the turn out. Skipped (see skipAnimation), the
-    // lines still left all land at once - their numbers up, without a sound
-    // and an animation each.
-    shown.forEach((step, i) => {
-      sequence.after(tempoMs(i * PROGRAM_STEP_MS), () => {
-        const live = !sequence.skipping.current;
-        setRunning(step.slot);
-        setSpent({ on: combat, lines: shown.slice(0, i).map((s) => s.slot) });
-        if (step.outcome === "cut" || step.outcome === "collected") {
-          const halted = steps.some((s) => s.outcome === "ran" && combat.program[s.slot]?.halts);
-          const cutBy = step.outcome === "collected" ? "Collected" : halted ? "Exit" : "Interrupt";
-          arenaRef.current?.programHit({ dealt: 0, runs: 0, block: 0, heal: 0, weight: 0, cut: true, cutBy });
-          sfx.play("error");
+    onEndTurn(picks, {
+      confirm,
+      cancel() {
+        sequence.cancel();
+        arenaRef.current?.cancelProgram();
+        setRunning(null);
+        setSpent(null);
+        setProgramHp(null);
+      },
+      play(done) {
+        setSelection(null);
+        setMovingLine(null);
+        setProgramHp(null);
+        // the lines that run, up to and including an interrupt's cut
+        const cutAt = steps.findIndex((s) => s.outcome === "cut");
+        const shown = (cutAt < 0 ? steps : steps.slice(0, cutAt + 1)).filter((s) => s.outcome !== "skipped");
+        if (shown.length === 0) {
+          done();
           return;
         }
-        const card = combat.program[step.slot];
-        if (card && step.runs > 0 && live) {
-          sfx.play(cardSound(card.type), { hits: hitsOf(card.description) });
-          arenaRef.current?.cardPlayed(card.type, card.value);
-        } else if (card && live) {
-          sfx.play(cardSound(card.type));
-        }
-        arenaRef.current?.programHit({
-          dealt: step.dealt,
-          runs: step.runs,
-          block: step.block,
-          heal: step.heal,
-          weight: step.damage / combat.enemy_max_hp,
-          combo: step.combo,
+        // Run the program: each line lights up in turn and lands - its damage
+        // over the enemy, its block over Dr. Chronos, a shake as heavy as the hit -
+        // then reveal the server result. Skipped (see skipAnimation), the
+        // lines still left all land at once - their numbers up, without a sound
+        // and an animation each.
+        const schedule = programSchedule(shown.length);
+        shown.forEach((step, i) => {
+          sequence.after(tempoMs(schedule.starts[i]), () => {
+            const live = !sequence.skipping.current;
+            setRunning(step.slot);
+            setSpent({ on: combat, lines: shown.slice(0, i).map((s) => s.slot) });
+            if (step.outcome === "cut" || step.outcome === "collected") {
+              const halted = steps.some((s) => s.outcome === "ran" && combat.program[s.slot]?.halts);
+              const cutBy = step.outcome === "collected" ? "Collected" : halted ? "Exit" : "Interrupt";
+              arenaRef.current?.programHit({ dealt: 0, runs: 0, block: 0, heal: 0, weight: 0, cut: true, cutBy });
+              sfx.play("error");
+              return;
+            }
+            const card = combat.program[step.slot];
+            if (card && step.runs > 0 && live) {
+              sfx.play(cardSound(card.type), { hits: hitsOf(card.description) });
+              arenaRef.current?.cardPlayed(card.type, card.value);
+            } else if (card && live) {
+              sfx.play(cardSound(card.type));
+            }
+            arenaRef.current?.programHit({
+              dealt: step.dealt,
+              runs: step.runs,
+              block: step.block,
+              heal: step.heal,
+              weight: step.damage / combat.enemy_max_hp,
+              combo: step.combo,
+            });
+          });
+          // Keep impacts on the same timeline even if a frame runs late.
+          if (step.damage > 0 && step.outcome !== "cut" && step.outcome !== "collected") {
+            sequence.after(tempoMs(schedule.starts[i] + ENEMY_HIT_MS), () => setProgramHp({ on: combat, hp: step.enemy_hp }));
+          }
         });
-        if (step.damage > 0) {
-          sequence.after(tempoMs(ENEMY_HIT_MS), () => setProgramHp({ on: combat, hp: step.enemy_hp }));
-        }
-      });
-    });
-    // the last hit lands before the turn moves on
-    sequence.after(tempoMs((shown.length - 1) * PROGRAM_STEP_MS + ENEMY_HIT_MS + 250), () => {
-      setRunning(null);
-      setSpent({ on: combat, lines: shown.map((s) => s.slot) });
-      finish();
+        // the last hit lands before the turn moves on
+        sequence.after(tempoMs(schedule.finish), () => {
+          setRunning(null);
+          setSpent({ on: combat, lines: shown.map((s) => s.slot) });
+          done();
+        });
+      },
     });
   }
 
@@ -735,7 +780,7 @@ export function CombatPanel({
   // occupied line swaps the two. Picking the same line again puts it back.
   function pickLine(line: number) {
     sfx.play("select");
-    setSelectedHandIndex(null);
+    setSelection(null);
     if (movingLine === null) {
       if (combat.program[line]) setMovingLine(line);
       return;
@@ -747,7 +792,7 @@ export function CombatPanel({
   // A card on the field back into the hand: a queued line or a permanent.
   function takeBack(zone: "program" | "field", index: number) {
     sfx.play("select");
-    setSelectedHandIndex(null);
+    setSelection(null);
     setMovingLine(null);
     onTakeBack?.(zone, index);
   }
@@ -774,7 +819,8 @@ export function CombatPanel({
       else if (discarding.length < excess) setDiscarding([...discarding, handIndex]);
       return;
     }
-    setSelectedHandIndex((current) => (current === handIndex ? null : handIndex));
+    const card = combat.hand.find((c) => c.hand_index === handIndex);
+    if (card) setSelection(card === selected ? null : { id: card.id, turn: combat.turn });
   }
 
   // Program mode, a click on a hand card plays it where it goes: an action
@@ -815,50 +861,58 @@ export function CombatPanel({
     from?: HTMLElement,
     banish?: number[],
   ) {
-    if (handIndex === null) return;
-    endTurnFrom.current = null;
+    if (busy || handIndex === null) return;
     const played = combat.hand.find((c) => c.hand_index === handIndex);
-    if (played && banish === undefined && banishCount(combat, played) > 0) {
-      setSelectedHandIndex(null);
+    if (!played) return;
+    if (banish === undefined && banishCount(combat, played) > 0) {
+      setSelection(null);
       setBanishChoice({ on: combat, handIndex, slotIndex, slot, picks: [] });
       return;
     }
     const card = from ?? handRef.current?.querySelector<HTMLElement>(`[data-hand-index="${handIndex}"]`);
     // a queued line or a permanent stays where it lands; an action burns out there
-    const stays = played !== undefined && (queues(combat, played) || PERMANENT_CARD_TYPES.includes(played.type));
+    const stays = queues(combat, played) || PERMANENT_CARD_TYPES.includes(played.type);
     // into the program's background: to the hint, where its socket shows up
     // an action goes on into its pile once it has burnt out in the slot
-    const pile = stays || !played ? undefined : played.exhaust ? "banished" : "graveyard";
-    if (card) flyCard(card, slot.querySelector<HTMLElement>(".background-hint") ?? slot, stays, pile);
-    setSelectedHandIndex(null);
-    setPlayed({ on: combat, handIndex, slotIndex });
-    setMoves((m) => ({ ...m, plays: m.plays + 1 }));
-    if (!played) {
-      onPlayCard(handIndex, slotIndex, banish);
-      return;
-    }
-    // Dr. Chronos types the card in as a command first; it only goes to the
-    // server - and hits - once he is done typing.
+    const pile = stays ? undefined : played.exhaust ? "banished" : "graveyard";
     const banishedNames = (banish ?? []).flatMap((i) => combat.hand.find((c) => c.hand_index === i)?.name ?? []);
-    const text = commandFor(played, combat.enemy_name, banishedNames);
-    setCommands((sent) => [...sent, { at: log.length, text }]);
-    setTyping(true);
-    sfx.play("typing", { durationMs: tempoMs(TYPING_MS) });
-    // A card that queues into the program only runs at the end of the turn,
-    // so its animation waits for "Run program" (see endTurn).
-    const runsNow = !queues(combat, played);
-    sequence.after(tempoMs(TYPING_MS + 150), () => {
-      setTyping(false);
-      // Enter, and the command runs
-      sfx.play("enter");
-      if (runsNow) {
+    const command = { at: log.length, text: commandFor(played, combat.enemy_name, banishedNames) };
+    let cancelFlight: (() => void) | undefined;
+    onPlayCard(handIndex, slotIndex, banish, {
+      play(done) {
+        endTurnFrom.current = null;
+        if (card) cancelFlight = flyCard(card, slot.querySelector<HTMLElement>(".background-hint") ?? slot, stays, pile);
+        setSelection(null);
+        setPointedSlot(null);
+        setPlayed({ on: combat, handIndex, slotIndex, banish });
+        setCommands((sent) => [...sent, command]);
+        setTyping(true);
+        sfx.play("typing", { durationMs: tempoMs(TYPING_MS) });
+        sequence.after(tempoMs(TYPING_MS + TIMINGS.typing.enterDelay), () => {
+          setTyping(false);
+          sfx.play("enter");
+          done();
+        });
+      },
+      confirm() {
+        setMoves((m) => ({ ...m, plays: m.plays + 1 }));
+        // Queued lines fire when the program runs. Direct hits start alongside
+        // the confirmed HP change, even when the response arrives after Enter.
+        if (queues(combat, played)) return;
         sfx.play(cardSound(played.type, (banish?.length ?? 0) > 0), {
           hits: hitsOf(played.description),
-          delayMs: 40,
+          delayMs: tempoMs(40),
         });
         arenaRef.current?.cardPlayed(played.type, played.value);
-      }
-      onPlayCard(handIndex, slotIndex, banish);
+      },
+      cancel() {
+        sequence.cancel();
+        cancelFlight?.();
+        setTyping(false);
+        setPlayed(null);
+        setSelection(null);
+        setCommands((sent) => sent.filter((entry) => entry !== command));
+      },
     });
   }
 
@@ -910,13 +964,20 @@ export function CombatPanel({
       }
       if (key === "escape") {
         if (selectedHandIndex !== null || movingLine !== null) sfx.play("click");
-        setSelectedHandIndex(null);
+        setSelection(null);
         setMovingLine(null);
         if (discarding !== null && !busy) setDiscarding(null);
         if (banishing !== null && !busy) setBanishChoice(null);
         return;
       }
-      if (busy || enemySlain) return;
+      if (busy || enemySlain) {
+        if (canPreselect && !event.repeat && /^[1-9]$/.test(key)) {
+          const card = laidOut[Number(key) - 1];
+          if (card) selectCard(card.hand_index);
+        }
+        return;
+      }
+      if (event.repeat && /^[1-9b]$/.test(key)) return;
       if (key === "b" && programMode && selectedHandIndex !== null) {
         const background = fieldRef.current?.querySelector<HTMLButtonElement>(".background-drop");
         if (background && !background.disabled) background.click();
@@ -953,7 +1014,9 @@ export function CombatPanel({
   // the card being aimed (selected or dragged) and the slot it is aimed at
   const aimedIndex = !choosing ? (drag.dragging ?? selectedHandIndex) : null;
   const aimedCard = aimedIndex === null ? undefined : combat.hand.find((c) => c.hand_index === aimedIndex);
-  const aimedSlot = drag.dragging !== null ? drag.hoverSlot : pointedSlot;
+  // Highlight destinations immediately, but wait for the new board before
+  // quoting any slot-specific damage, block or combo values.
+  const aimedSlot = busy ? null : drag.dragging !== null ? drag.hoverSlot : pointedSlot;
   const aimedLow = aimedCard && readoutOf(aimedCard, null);
   // program mode: the lines as they'd come out with the aimed card in the
   // line (or the background) pointed at
@@ -998,6 +1061,15 @@ export function CombatPanel({
       : combat.incoming_max >= player.hp
         ? `lethal: ${rangeText(combat.incoming_min, combat.incoming_max)}`
         : `you take ${rangeText(combat.incoming_min, combat.incoming_max)}`;
+  const predictedHp = combat.program_preview?.player_hp ?? player.hp;
+  const cleared = combat.program_preview?.enemy_hp === 0;
+  const monitorTitle = enemySlain ? "SYSTEM CLEARED" : running !== null ? "EXECUTING..."
+    : reaction ?? (queuedLines.length && programMode ? "READY TO RUN" : "YOUR TURN");
+  const monitorDetail = enemySlain || reaction ? `TURN ${combat.turn}`
+    : running !== null ? `LINE ${running + 1}`
+    : cleared ? "FINISHER" : !attacking ? intent.label
+    : !combat.incoming_max ? "FULLY BLOCKED"
+    : `${combat.incoming_max >= predictedHp ? "LETHAL" : "INCOMING"} ${rangeText(combat.incoming_min, combat.incoming_max)}`;
   // nothing left that could go anywhere - the button calls, calmly
   const turnDone =
     !busy &&
@@ -1011,6 +1083,12 @@ export function CombatPanel({
 
   return (
     <div
+      style={{
+        "--landing-delay": `${tempoMs(TIMINGS.card.flight * TIMINGS.card.touchdown)}ms`,
+        "--landing-duration": `${tempoMs(TIMINGS.card.snap)}ms`,
+        "--card-hover": `${TIMINGS.card.hover}ms`,
+        "--card-return": `${TIMINGS.card.slide}ms`,
+      } as CSSProperties}
       className={`combat-panel${programMode ? " is-program" : ""}${choosing ? " is-discarding" : ""}${phaseShift ? " is-phase-shift" : ""}${critical ? " is-critical" : ""}${combat.boss && combat.enemy_phase > 1 ? ` boss-phase-${combat.enemy_phase}` : ""}`}
     >
       {critical && <div className="low-hp-vignette" aria-hidden="true" />}
@@ -1095,8 +1173,6 @@ export function CombatPanel({
           }}
           exchange={exchange}
           log={log}
-          turn={combat.turn}
-          commands={commands}
           typing={typing}
           slain={enemySlain}
           onContinue={onContinue}
@@ -1105,37 +1181,46 @@ export function CombatPanel({
           playerMaxHp={player.max_hp}
           phaseSign={phaseSign}
         >
-          {banner && <TurnBanner key={banner.id} banner={banner} />}
-        </CombatArena>
-
-        <div className="vs-hud is-player">
-          <div className="vs-body has-portrait">
-            <HeroPortrait arena={arenaRef} />
-            <span className="hud-name">
-              {HERO[player.character].name} <small>Human · {era}</small>
-            </span>
+          <CombatMonitor lines={log} commands={commands} turn={combat.turn} title={monitorTitle} detail={monitorDetail} />
+          <div className="fighter-health is-player">
             <HpBar
               hp={shownPlayerHp}
               max={player.max_hp}
               side="player"
-              ghost={attacking && !enemySlain && running === null ? player.hp - combat.incoming_max : undefined}
+              ghost={attacking && !enemySlain && running === null ? predictedHp - combat.incoming_max : undefined}
               block={combat.player_block}
             />
-            <div className="hud-meta">
-              {attacking && !enemySlain && (
-                <span
-                  className={`incoming-badge${combat.incoming_max === 0 ? " is-safe" : combat.incoming_max >= player.hp ? " is-lethal" : ""}`}
-                  title="What the enemy's attack does to you if you end the turn now - after block and armor"
-                >
-                  {combat.incoming_max === 0
-                    ? "Fully blocked"
-                    : combat.incoming_max >= player.hp
-                      ? `Lethal ${rangeText(combat.incoming_min, combat.incoming_max)}`
-                      : `Incoming ${rangeText(combat.incoming_min, combat.incoming_max)}`}
-                </span>
-              )}
-              <StatChip className="armor-badge" icon="armor" label="Armor" value={combat.armor} />
+            <div className="fighter-effects">
+              <StatChip className="armor-badge" icon="armor" label="Armor" value={combat.armor} tip="Reduces damage from each hit." tipTerm="Armor" />
               <StatusBadges statuses={combat.player_status} />
+            </div>
+          </div>
+          <div className="fighter-health is-enemy">
+            <HpBar
+              hp={shownEnemyHp}
+              max={combat.enemy_max_hp}
+              side="enemy"
+              block={enemySlain ? 0 : combat.enemy_block}
+              marks={combat.boss ? PHASE_MARKS[combat.enemy_phases]?.slice(combat.enemy_phase - 1) : undefined}
+              ghost={
+                programMode && running === null && queuedLines.length > 0 && combat.program_preview
+                  ? combat.program_preview.enemy_hp
+                  : undefined
+              }
+            />
+            <div className="fighter-effects">
+              {!enemySlain && <StatusBadges statuses={combat.enemy_status} />}
+            </div>
+          </div>
+          {banner && <TurnBanner key={banner.id} banner={banner} />}
+        </CombatArena>
+
+        <div className="vs-hud is-player">
+          <div className="vs-body">
+            <span className="hud-name">
+              {HERO[player.character].name} <small>Human · {era}</small>
+            </span>
+            <div className="hud-meta">
               {combat.token_limit !== null && <TokenMeter combat={combat} />}
               <ArtifactBar artifacts={player.artifacts} compact turn={combat.turn} pulse={artifactPulse ?? undefined} />
             </div>
@@ -1152,30 +1237,7 @@ export function CombatPanel({
                 {combat.enemy_description}
               </p>
             )}
-            <HpBar
-              hp={shownEnemyHp}
-              max={combat.enemy_max_hp}
-              side="enemy"
-              block={enemySlain ? 0 : combat.enemy_block}
-              marks={combat.boss ? PHASE_MARKS[combat.enemy_phases]?.slice(combat.enemy_phase - 1) : undefined}
-              ghost={
-                programMode && running === null && queuedLines.length > 0 && combat.program_preview
-                  ? combat.program_preview.enemy_hp
-                  : undefined
-              }
-            />
             <div className="hud-meta">
-              {!enemySlain && (
-                <span
-                  className={`intent-badge type-${combat.enemy_intent} ${attacking ? "is-hit" : "is-guard"}`}
-                  tabIndex={0}
-                  data-tip-term={`Intent · ${intent.label}`}
-                  data-tip={`${intent.title.replace(`${intent.label}: `, "")}.`}
-                >
-                  <IntentIcon intent={combat.enemy_intent} />
-                  {intent.label} {intent.amount}
-                </span>
-              )}
               {combat.enemy_nemesis && !enemySlain && (
                 <span className="phase-badge nemesis-badge" title="It killed you last run">
                   Nemesis
@@ -1226,7 +1288,6 @@ export function CombatPanel({
                   Law: {combat.omega_law}
                 </span>
               )}
-              {!enemySlain && <StatusBadges statuses={combat.enemy_status} />}
               {enemySlain && <span className="intent-badge is-defeated">Defeated</span>}
             </div>
             {combat.challenge && <ChallengeShield challenge={combat.challenge} />}
@@ -1320,7 +1381,7 @@ export function CombatPanel({
                   onPointerEnter={() => setPointedSlot(slotIndex)}
                   onPointerLeave={() => setPointedSlot((s) => (s === slotIndex ? null : s))}
                 >
-                  <SlotPreview index={slotIndex} card={aimedCard} low={aimedLow?.value} slots={combat.field.length} />
+                  <SlotPreview index={slotIndex} card={busy ? undefined : aimedCard} low={aimedLow?.value} slots={combat.field.length} />
                 </button>
               ) : (
                 <div key={slotIndex} className={`field-slot is-occupied type-${card.type}`} data-field-card={card.id}>
@@ -1378,12 +1439,22 @@ export function CombatPanel({
                 data-flip-key={handKeys[i]}
                 data-hand-index={card.hand_index}
                 style={fanStyle(laidOut.indexOf(card), laidOut.length)}
-                className={`hand-card type-${card.type}${selectedHandIndex === card.hand_index ? " is-selected" : ""}${pending?.handIndex === card.hand_index ? " is-played" : ""}${handPick(card.hand_index)}${drag.dragging === card.hand_index ? " is-dragged" : ""}${card.overflows ? " is-overflowing" : ""}${runsNow(combat, card) ? " is-instant" : ""}`}
-                disabled={busy}
+                className={`hand-card type-${card.type}${selectedHandIndex === card.hand_index ? " is-selected" : ""}${!laidOut.includes(card) ? " is-played" : ""}${handPick(card.hand_index)}${drag.dragging === card.hand_index ? " is-dragged" : ""}${card.overflows ? " is-overflowing" : ""}${runsNow(combat, card) ? " is-instant" : ""}`}
+                disabled={enemySlain || !laidOut.includes(card)}
+                aria-disabled={inspectOnly || undefined}
+                aria-pressed={choosing ? undefined : selected === card}
                 onMouseEnter={() => sfx.play("hover")}
-                onPointerDown={(event) => drag.onPointerDown(event, card.hand_index)}
-                onClick={() => {
-                  if (!drag.consumeClick()) clickHandCard(card.hand_index);
+                onPointerDown={(event) => {
+                  busyPress.current = busy ? { id: card.id, turn: combat.turn, selectable: canPreselect } : null;
+                  drag.onPointerDown(event, card.hand_index);
+                }}
+                onClick={(event) => {
+                  const press = event.detail ? busyPress.current : null;
+                  busyPress.current = null;
+                  if (drag.consumeClick() || inspectOnly) return;
+                  if (press && (!press.selectable || press.id !== card.id || press.turn !== combat.turn || choosing)) return;
+                  if (canPreselect || press) selectCard(card.hand_index);
+                  else clickHandCard(card.hand_index);
                 }}
               >
                 <CardFace card={card} readout={readoutOf(card, aimedIndex === card.hand_index ? aimedSlot : null)} />
@@ -1473,6 +1544,10 @@ export function CombatPanel({
       <p className="field-hint">
         {enemySlain
           ? "Enemy defeated."
+          : canPreselect && laidOut.length > 0
+            ? selected
+              ? `${selected.name} selected. Choose a slot when ready, or press Esc to cancel.`
+              : "Pick your next card while this one resolves."
           : running !== null
             ? <>
                 Running line {running + 1}...<KeyHint>Space</KeyHint>

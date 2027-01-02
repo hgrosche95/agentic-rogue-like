@@ -2223,13 +2223,6 @@ button.is-primary:hover:not(:disabled),
   animation: arena-popup 0.8s steps(8, jump-start) 0.2s both;
 }
 
-/* the enemy's number appears as the pulse comes out of the rift
-   (hooks/useLagged ENEMY_HIT_MS) */
-.arena-popup.is-enemy.is-damage {
-  /* after the hit-stop of a heavy hit (CombatArena) */
-  animation-delay: calc(0.55s + var(--stop, 0ms));
-}
-
 /* placed over each fighter's head from pixel/layout (see CombatArena) */
 /* damage is red on either side, block blue, healing green */
 .arena-popup.is-damage.is-enemy {
@@ -3481,7 +3474,11 @@ button.is-primary:hover:not(:disabled),
 }
 
 .end-turn-button {
-  white-space: nowrap;
+  min-width: 0;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
   font-size: 17px;
   padding: 1rem 1.5rem;
 }
@@ -3499,7 +3496,7 @@ button.is-primary:hover:not(:disabled),
 @media (min-width: 901px) {
   .table-side:has(> .is-cancel) {
     display: grid;
-    grid-template-columns: auto auto;
+    grid-template-columns: minmax(0, 1fr) auto;
     align-items: center;
   }
   .table-side:has(> .is-cancel) > .end-turn-button:not(.is-cancel) {
@@ -4173,64 +4170,61 @@ body > .card-flight {
 }
 
 /* ---------- jumping into and out of a fight ---------- */
-/* the rift tears open from a slit to the whole screen and fades, while the
-   new screen settles in behind it */
+/* Two halves of the same circuit board part at the selected station.
+   The return trip opens in the middle, ahead of the reward reveal. */
 .rift-transition {
+  --rift-x: 50%;
+  --rift-y: 50%;
+  --rift-color: #52edff;
+  --rift-time: 520ms;
   position: fixed;
   inset: 0;
+  overflow: hidden;
   z-index: 45;
   pointer-events: none;
-  background:
-    radial-gradient(ellipse 50% 100% at 50% 50%, rgba(230, 252, 255, 0.95), rgba(0, 229, 255, 0.7) 35%, rgba(255, 79, 216, 0.55) 60%, transparent 80%),
-    repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.12) 0 2px, transparent 2px 5px);
-  animation: rift-jump 0.9s steps(9, jump-start) both;
+  animation: rift-away var(--rift-time) linear both;
 }
-
 .rift-transition.is-exit {
+  --rift-color: #ffcd67;
+  --rift-time: 340ms;
+}
+.rift-transition::before,
+.rift-transition::after {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 var(--rift-x);
+  width: 100%;
   background:
-    radial-gradient(ellipse 50% 100% at 50% 50%, rgba(255, 240, 252, 0.95), rgba(255, 79, 216, 0.7) 35%, rgba(0, 229, 255, 0.5) 60%, transparent 80%),
-    repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.12) 0 2px, transparent 2px 5px);
+    radial-gradient(ellipse 20% 28% at 0 var(--rift-y), var(--rift-color), transparent 86%),
+    repeating-linear-gradient(0deg, #0d0a2180 0 2px, transparent 2px 6px),
+    linear-gradient(90deg, var(--rift-color) 0 3px, #43317a 3px 7px, #130e33 7px 12px, #292053 12px 14px, #100e27 14px);
+  box-shadow: -2px 0 #f4ffff, -7px 0 20px var(--rift-color);
+  transform-origin: left center;
+  animation: rift-open var(--rift-time) cubic-bezier(.57,.04,.22,1) both;
 }
-
-@keyframes rift-jump {
-  0% {
-    opacity: 1;
-    transform: scaleX(0.02);
-  }
-  35% {
-    opacity: 1;
-    transform: scaleX(1.6);
-  }
-  100% {
-    opacity: 0;
-    transform: scaleX(2.4);
-  }
+.rift-transition::before {
+  --travel: -101%;
+  scale: -1 1;
 }
-
-/* backwards, not both: held after the end, the last frame's filter would
-   keep the whole panel - and the 60 fps scene in it - in a filter pass for
-   the rest of the fight */
+@keyframes rift-open {
+  0%, 12% { translate: 0; }
+  100% { translate: var(--travel, 101%) 0; }
+}
+@keyframes rift-away {
+  0%, 70% { opacity: 1; }
+  100% { opacity: 0; visibility: hidden; }
+}
 .combat-panel {
-  animation: combat-enter 0.5s steps(5, jump-start) 0.15s backwards;
+  animation: combat-enter .46s cubic-bezier(.2,.72,.26,1) backwards;
 }
-
 @keyframes combat-enter {
-  from {
-    opacity: 0;
-    transform: scale(1.04);
-    filter: brightness(1.6);
-  }
+  from { opacity: .55; transform: scale(1.035); }
 }
-
 .map-layout {
-  animation: map-enter 0.4s steps(4, jump-start) 0.2s both;
+  animation: map-enter .36s ease-out backwards;
 }
-
 @keyframes map-enter {
-  from {
-    opacity: 0;
-    transform: translateY(12px);
-  }
+  from { opacity: 0; transform: translateY(8px); }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -5354,7 +5348,7 @@ body > .field-slot.card-drag {
 
 .reward-slot .card-fit {
   opacity: 0;
-  animation: reward-owned-in 0.4s var(--ease-out, ease-out) calc(var(--flip-at, 400ms) + 600ms) forwards;
+  animation: reward-owned-in 0.4s var(--ease-out, ease-out) calc(var(--flip-at) + var(--flip-ms) * 0.85) forwards;
 }
 
 .shop-item .card-fit {
@@ -5505,7 +5499,7 @@ body > .field-slot.card-drag {
 
 .arena-stage.is-killcam .pixel-canvas {
   transform-origin: 76.7% 62%;
-  animation: killcam 1.7s var(--ease-in-out) var(--kill-at, 0.55s) both;
+  animation: killcam 1.7s var(--ease-in-out) var(--kill-at) both;
 }
 
 @keyframes killcam {
@@ -5533,7 +5527,7 @@ body > .field-slot.card-drag {
   color: var(--accent-2);
   text-shadow: 0 0 3px var(--px-ink), 0 0 3px var(--px-ink), 0 0 14px var(--accent-2);
   pointer-events: none;
-  animation: arena-popup-glide 1.2s var(--ease-out) calc(0.7s + var(--stop, 0ms)) both;
+  animation: arena-popup-glide 1.2s var(--ease-out) both;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -5541,6 +5535,6 @@ body > .field-slot.card-drag {
     animation: none;
   }
   .arena-overkill {
-    animation: arena-popup-still 1.2s linear calc(0.7s + var(--stop, 0ms)) both;
+    animation: arena-popup-still 1.2s linear both;
   }
 }

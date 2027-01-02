@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 // The combat monitor's terminal typing (one character per tick), shared by
 // every place that types a line out: the monitor, the system log and the
@@ -37,12 +37,27 @@ export function usePrefersReducedMotion(): boolean {
 export function useTyped(text: string, interval = TYPE_INTERVAL_MS, onDone?: () => void): number {
   const reduced = usePrefersReducedMotion();
   const [shown, setShown] = useState(0);
+  const started = useRef<number | null>(null);
   const visible = reduced ? text.length : shown;
 
   useEffect(() => {
     if (visible >= text.length) {
       onDone?.();
       return;
+    }
+    // Fast commands can need several characters per frame. A timer per
+    // character drifts far past Enter when the browser clamps short delays.
+    if (interval < TYPE_INTERVAL_MS) {
+      const start = started.current ?? performance.now();
+      started.current = start;
+      let frame: number;
+      const tick = () => {
+        const count = Math.floor((performance.now() - start) / interval);
+        if (count > visible) setShown(Math.min(text.length, count));
+        else frame = requestAnimationFrame(tick);
+      };
+      frame = requestAnimationFrame(tick);
+      return () => cancelAnimationFrame(frame);
     }
     const timer = setTimeout(() => setShown((n) => n + 1), interval);
     return () => clearTimeout(timer);

@@ -18,7 +18,7 @@ function changeOf({ card, upgraded }: RestUpgrade): string {
   if (upgraded.token_cost !== card.token_cost) return `${card.token_cost} → ${upgraded.token_cost} tokens`;
   if (upgraded.applies_amount !== card.applies_amount)
     return `${card.applies_amount} → ${upgraded.applies_amount} ${card.applies}`;
-  return `now: ${card.description}`;
+  return upgraded.description;
 }
 
 // how long a touch has to rest on a card before it shows its upgrade, and
@@ -79,31 +79,23 @@ function useUpgradePreview() {
   return { shown, handlers, longPressed };
 }
 
-// The three safehouse choices, drawn: a recharging cell, a wrench, a cutter.
+// A medkit, an upgrade chip and a shredder on a 16-pixel grid.
 function RestIcon({ kind }: { kind: "heal" | "upgrade" | "remove" }) {
   return (
-    <svg className="rest-icon" viewBox="0 0 32 32" aria-hidden="true">
-      {kind === "heal" && (
-        <>
-          <rect x="6" y="9" width="18" height="16" rx="2" />
-          <path d="M12 6h6M24 14h2v6h-2" />
-          <path className="fill" d="M16.5 11.5 12 18h3.5l-1 4.5L19 16h-3.5Z" />
-        </>
-      )}
-      {kind === "upgrade" && (
-        <>
-          <path d="M19.5 5.5a5 5 0 0 0-5.6 6.9L5.5 20.8a2.2 2.2 0 0 0 3.1 3.1l8.4-8.4a5 5 0 0 0 6.9-5.6l-3 3-3.1-.8-.8-3.1Z" />
-          <path d="M23 21v6M20 24h6" />
-        </>
-      )}
-      {kind === "remove" && (
-        <>
-          <circle cx="9" cy="23" r="3.4" />
-          <circle cx="23" cy="23" r="3.4" />
-          <path d="M11.4 20.6 22 6M20.6 20.6 10 6" />
-          <path className="dash" d="M4 14h24" />
-        </>
-      )}
+    <svg className="rest-icon" viewBox="0 0 16 16" shapeRendering="crispEdges" aria-hidden="true">
+      {kind === "heal" && <>
+        <path d="M5 2h6v2h3v1h1v8h-1v1H2v-1H1V5h1V4h3zm1 1v1h4V3z" fillRule="evenodd" />
+        <path fill="#102535" d="M7 6h2v2h2v2H9v2H7v-2H5V8h2z" />
+      </>}
+      {kind === "upgrade" && <>
+        <path d="M2 2h12v12H2zM4 4v8h8V4z" fillRule="evenodd" />
+        {[4, 7, 10].map((n) => <path key={n} d={`M${n} 0h2v2h-2zM${n} 14h2v2h-2zM0 ${n}h2v2H0zM14 ${n}h2v2h-2z`} />)}
+        <path d="M7 5h2v1h1v1h1v1H9v3H7V8H5V7h1V6h1z" />
+      </>}
+      {kind === "remove" && <>
+        <path d="M4 1h8v5H4zM1 7h14v5h-2V9H3v3H1zM4 10h2v5H4zM7 10h2v3H7zM10 10h2v4h-2z" />
+        <path fill="#301525" d="M5 3h6v1H5z" />
+      </>}
     </svg>
   );
 }
@@ -150,12 +142,15 @@ export function RestScreen({
 
   return (
     <div className="reward-screen rest-screen">
-      <RoomHeader kind="rest" line="safehouse: connection secure" />
-      <h2>Safehouse</h2>
+      {mode === "choose" && <RoomHeader kind="rest" line="connection secure" />}
+      <div className="room-heading">
+        <h2>Safehouse</h2>
+        <b>{hp} / {maxHp} HP</b>
+      </div>
 
       {mode === "choose" && (
         <>
-          <p className="reward-hint">Choose one - then the code pulls you deeper.</p>
+          <p className="reward-hint">Choose one action before you leave.</p>
           <div className="artifact-offer rest-options">
             <button
               type="button"
@@ -170,9 +165,9 @@ export function RestScreen({
             >
               <RestIcon kind="heal" />
               <span className="artifact-name">Patch up</span>
-              <span className="rest-figure">+{rest.heal_amount} integrity</span>
+              <span className="rest-figure">{hp >= maxHp ? "Full HP" : `+${healed - hp} HP`}</span>
               <span className="artifact-description">
-                Patch yourself up: {hp} → {healed} of {maxHp} integrity.
+                {hp >= maxHp ? "Leave without healing." : `Recover to ${healed} of ${maxHp} HP.`}
               </span>
             </button>
             <button
@@ -184,7 +179,7 @@ export function RestScreen({
             >
               <RestIcon kind="upgrade" />
               <span className="artifact-name">Rework</span>
-              <span className="rest-figure">+ one card</span>
+              <span className="rest-figure">{rest.upgrades.length} eligible</span>
               <span className="artifact-description">
                 {rest.upgrades.length
                   ? "Upgrade a card for the rest of the run."

@@ -1,4 +1,5 @@
 import type { EnemySprite } from "./enemySprite";
+import { ENEMY_RELEASE_AT as CHARGE, PLAYER_HIT_AT as IMPACT } from "../animationTimings";
 import { C, COLORS, RAMP } from "./palette";
 import { ENEMY_X, FLOOR } from "./layout";
 
@@ -118,9 +119,7 @@ for (let i = 0; i < RAYS; i++) {
 
 // timelines, in 60 Hz steps
 const APPEAR = 50;
-const CHARGE = 17; // the beam leaves the eye
-const IMPACT = 21; // ...and lands, with the scene's PLAYER_HIT_MS
-const BEAM_END = 28;
+const BEAM_END = IMPACT + 7;
 const HURT = 16;
 const TRANSFORM = 84;
 const TRANSFORM_SWITCH = 42; // the new colors take over
@@ -258,7 +257,7 @@ export class FinalBoss {
       this.beamY = toY;
       this.beamBlocked = blocked;
     }
-    return age > 40;
+    return age > IMPACT + 12;
   }
 
   hurt() {
@@ -323,7 +322,7 @@ export class FinalBoss {
         this.host.shake(6, this.beamBlocked ? 1 : 2);
         this.host.burst(this.beamX, this.beamY, 18, look.ramp, 1.6);
       }
-      if (a > 40) this.atk = -1;
+      if (a > IMPACT + 12) this.atk = -1;
     }
 
     if (this.hurtAge >= 0 && ++this.hurtAge > HURT) this.hurtAge = -1;
@@ -433,13 +432,13 @@ export class FinalBoss {
     const t = this.tick;
     const ex = CX;
     const ey = CY + this.bob;
-    if (this.atk >= CHARGE && this.atk < BEAM_END) {
-      const a = this.atk - CHARGE;
-      const w = a < 4 ? 2 : a < 8 ? 1 : 0;
+    if (this.atk > CHARGE && this.atk <= BEAM_END) {
+      const a = this.atk - 1 - CHARGE;
+      const w = this.atk <= IMPACT + 1 ? 2 : this.atk <= IMPACT + 4 ? 1 : 0;
       const x0 = ex - 4;
       const span = Math.max(1, x0 - this.beamX);
       // it reaches its target over IMPACT - CHARGE steps, then holds
-      const reach = Math.min(1, (a + 1) / (IMPACT - CHARGE));
+      const reach = Math.min(1, (a + 1) / (IMPACT - CHARGE + 1));
       const xEnd = Math.round(x0 - span * reach);
       for (let x = x0; x >= xEnd; x--) {
         const u = (x0 - x) / span;

@@ -1,8 +1,8 @@
+import { TIMINGS } from "./animationTimings";
+import { tempoMs } from "./tempo";
 import { sfx } from "./audio";
+import { cardCopy } from "./cardCopy";
 
-// how long a played card is in the air - the card waiting in its slot
-// (.is-landing in App.css/neon.css) fades in as the flight touches down
-export const FLIGHT_MS = 640;
 
 // Flies a copy of a hand card into a field slot. Imperative on purpose: the
 // clone lives outside React's tree, so it keeps flying while React re-renders
@@ -11,9 +11,9 @@ export const FLIGHT_MS = 640;
 // onto it and hands over to the rendered card. Otherwise (an action, which
 // resolves instantly and never shows up in the field) it flares and fades
 // out at the slot.
-export function flyCard(card: HTMLElement, slot: HTMLElement, lands = false, pile?: PileKind): void {
+export function flyCard(card: HTMLElement, slot: HTMLElement, lands = false, pile?: PileKind): (() => void) | undefined {
   // reduced motion skips the flight, not its sound
-  sfx.play("card_flight");
+  sfx.play("card_flight", { durationMs: tempoMs(TIMINGS.card.flight) });
   if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
 
   // The card's own box, centred where it is drawn: its bounding rect is
@@ -24,9 +24,12 @@ export function flyCard(card: HTMLElement, slot: HTMLElement, lands = false, pil
   const height = card.offsetHeight || rect.height;
   const cx = rect.left + rect.width / 2;
   const cy = rect.top + rect.height / 2;
-  const turn = parseFloat(getComputedStyle(card).getPropertyValue("--rot")) || 0;
+  const style = getComputedStyle(card);
+  const matrix = new DOMMatrixReadOnly(style.transform === "none" ? undefined : style.transform);
+  const turn = Math.atan2(matrix.b, matrix.a) * 180 / Math.PI;
+  const scale = Math.hypot(matrix.a, matrix.b) * (parseFloat(style.scale) || 1);
   const to = slot.getBoundingClientRect();
-  const clone = card.cloneNode(true) as HTMLElement;
+  const clone = cardCopy(card);
   clone.classList.add("card-flight");
   clone.removeAttribute("style");
   Object.assign(clone.style, {
@@ -41,23 +44,40 @@ export function flyCard(card: HTMLElement, slot: HTMLElement, lands = false, pil
   const dy = to.top + to.height / 2 - cy;
   // shrunk to fit the slot (or into the thin bar of the program's background)
   const fit = Math.min(to.width / width, to.height / height);
-  const arc = Math.min(80, Math.abs(dy) * 0.35 + 30);
+  const arc = Math.min(44, Math.hypot(dx, dy) * 0.19);
+  const { touchdown, flight: duration } = TIMINGS.card;
+  const lift = {
+    transform: `translate(0px, 0px) rotate(${turn}deg) scale(${scale})`,
+    opacity: 1,
+    easing: "ease-out",
+  };
+  const crest = {
+    transform: `translate(${dx * 0.38}px, ${dy * 0.38 - arc}px) rotate(${Math.max(-5, Math.min(5, dx / 50))}deg) scale(${scale * 0.96})`,
+    offset: 0.32,
+    easing: "cubic-bezier(.42,0,.7,1)",
+  };
+  const pins = clone.querySelector<HTMLElement>(".card-pins");
+  if (lands && pins) {
+    pins.animate([
+      { filter: "none" },
+      { filter: "brightness(2) drop-shadow(0 0 5px #ffbd38)", offset: touchdown },
+      { filter: "none" },
+    ], { duration: tempoMs(duration) });
+  }
 
   const flight = clone.animate(
     lands
       ? [
-          { transform: `rotate(${turn}deg)`, opacity: 1 },
-          { transform: `translate(${dx * 0.45}px, ${dy * 0.45 - arc}px) rotate(-6deg) scale(1.04)`, opacity: 1, offset: 0.45 },
-          { transform: `translate(${dx}px, ${dy}px) scale(${fit})`, opacity: 1, offset: 0.85 },
+          lift, crest,
+          { transform: `translate(${dx}px, ${dy + 2}px) scale(${fit * 0.97})`, opacity: 1, offset: touchdown },
           { transform: `translate(${dx}px, ${dy}px) scale(${fit})`, opacity: 0 },
         ]
       : [
-          { transform: `rotate(${turn}deg)`, opacity: 1 },
-          { transform: `translate(${dx * 0.45}px, ${dy * 0.45 - arc}px) rotate(-6deg) scale(1.04)`, opacity: 1, offset: 0.45 },
-          { transform: `translate(${dx}px, ${dy}px) scale(${fit})`, opacity: 1, filter: "brightness(1.6)", offset: 0.78 },
-          { transform: `translate(${dx}px, ${dy - 14}px) scale(${fit * 1.08})`, opacity: 0, filter: "brightness(2.4)" },
+          lift, crest,
+          { transform: `translate(${dx}px, ${dy}px) scale(${fit})`, opacity: 1, filter: "brightness(1.6)", offset: touchdown },
+          { transform: `translate(${dx}px, ${dy - 14}px) scale(${fit * 1.08})`, opacity: pile && pileFace(pile) ? 0.85 : 0, filter: "brightness(1.4)" },
         ],
-    { duration: FLIGHT_MS, easing: "cubic-bezier(0.45, 0, 0.25, 1)" },
+    { duration: tempoMs(duration) },
   );
   flight.oncancel = () => clone.remove();
   // an action burns out in its slot, then what is left of it goes on to its
@@ -71,12 +91,16 @@ export function flyCard(card: HTMLElement, slot: HTMLElement, lands = false, pil
     const end = { dx, dy: dy - 14, scale: fit * 1.08 };
     toPile(clone, target, pile ?? "graveyard", width, height, cx, cy, end);
   };
+  return () => {
+    flight.onfinish = null;
+    flight.cancel();
+    clone.remove();
+  };
 }
 
 export type PileKind = "graveyard" | "banished";
 
 const PILE_CLASS: Record<PileKind, string> = { graveyard: "pile-graveyard", banished: "pile-banished" };
-const PILE_MS = 420;
 
 function pileFace(kind: PileKind): HTMLElement | null {
   return document.querySelector<HTMLElement>(`.${PILE_CLASS[kind]} .pile-face`);
@@ -135,7 +159,7 @@ function toPile(
       },
       { transform: `translate(${px}px, ${py}px) rotate(-12deg) scale(${small})`, opacity: kind === "banished" ? 0 : 0.6 },
     ],
-    { duration: PILE_MS, easing: "cubic-bezier(0.5, 0, 0.75, 0.4)" },
+    { duration: tempoMs(TIMINGS.card.discard), easing: "cubic-bezier(0.5, 0, 0.75, 0.4)" },
   );
   leg.onfinish = () => clone.remove();
   leg.oncancel = () => clone.remove();
@@ -159,7 +183,7 @@ function sparks(at: DOMRect, color: string): void {
         { transform: "translate(0, 0)", opacity: 1 },
         { transform: `translate(${Math.cos(angle) * reach}px, ${Math.sin(angle) * reach}px)`, opacity: 0 },
       ],
-      { duration: 420 + Math.random() * 260, delay: PILE_MS * 0.6, easing: "cubic-bezier(0.2, 0.7, 0.3, 1)", fill: "backwards" },
+      { duration: 420 + Math.random() * 260, delay: tempoMs(TIMINGS.card.discard * 0.6), easing: "cubic-bezier(0.2, 0.7, 0.3, 1)", fill: "backwards" },
     );
     spark.onfinish = () => bit.remove();
     spark.oncancel = () => bit.remove();
@@ -189,7 +213,7 @@ export function flyInto(item: HTMLElement, target: HTMLElement | null): void {
   if (!target || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
   const from = item.getBoundingClientRect();
   const to = target.getBoundingClientRect();
-  const clone = item.cloneNode(true) as HTMLElement;
+  const clone = cardCopy(item);
   clone.classList.add("card-flight");
   clone.removeAttribute("style");
   Object.assign(clone.style, {

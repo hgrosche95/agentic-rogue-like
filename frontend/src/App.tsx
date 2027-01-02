@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useRunAction, type ActionAnimation } from "./hooks/useRunAction";
+import { useCallback, useEffect, useMemo, useState, type CSSProperties } from "react";
 import "./App.css";
 import "@fontsource/orbitron/500.css";
 import "@fontsource/orbitron/700.css";
@@ -25,6 +26,10 @@ import "./nemesis.css";
 import "./challenge.css";
 import "./scripts.css";
 import "./phone.css";
+import "./console.css";
+import "./tradingCards.css";
+import "./rooms.css";
+import "./title.css";
 import {
   buyShopArtifact,
   buyShopScript,
@@ -76,7 +81,7 @@ import { eventOutcome, type EventOutcome } from "./eventOutcome";
 import { HistoryLog } from "./components/HistoryLog";
 import { IntroScreen } from "./components/IntroScreen";
 import { LoadingIndicator } from "./components/LoadingIndicator";
-import { Brand, TopBar } from "./components/PlayerStats";
+import { TopBar } from "./components/PlayerStats";
 import { JumpPanel } from "./components/JumpPanel";
 import { ScreenWipe } from "./components/ScreenWipe";
 import { CloseButton, Overlay } from "./components/Overlay";
@@ -148,17 +153,13 @@ function rememberIntroSeen() {
 
 function App() {
   const [run, setRun] = useState<RunView | null>(null);
-  const [isLoading, setIsLoading] = useState(false);
   const [loadingLabel, setLoadingLabel] = useState("Loading...");
   const [error, setError] = useState<string | null>(null);
   const [settings, setSettings] = useState<string[]>(FALLBACK_SETTINGS);
   const [selectedSetting, setSelectedSetting] = useState(FALLBACK_SETTINGS[0]);
   const [characters, setCharacters] = useState<CharacterView[]>(FALLBACK_CHARACTERS);
   const [selectedCharacter, setSelectedCharacter] = useState<Character>("chronos");
-  // A first fight played (its coach marks seen) ends the first run as far as
-  // the title screen cares. Until then it asks only for a world: who travels,
-  // the mode and the threat level wait behind "Customize run", the server
-  // suggests a starter kit and holds back the AGI's opening deal.
+  // First runs start with a suggested kit and folded mode and difficulty settings.
   const [isFirstRun] = useState(() => !hasSeenTutorial("classic") && !hasSeenTutorial("program"));
   const [isCustomizing, setIsCustomizing] = useState(!isFirstRun);
   // program mode is the game's own idea - it starts selected once a first
@@ -183,6 +184,7 @@ function App() {
   // .rift-transition); the id restarts it on every switch.
   const [wasInCombat, setWasInCombat] = useState(inCombat);
   const [riftJump, setRiftJump] = useState(0);
+  const [riftOrigin, setRiftOrigin] = useState({ x: 50, y: 50 });
   if (inCombat !== wasInCombat) {
     setWasInCombat(inCombat);
     setRiftJump(riftJump + 1);
@@ -246,16 +248,21 @@ function App() {
   useEffect(() => {
     listSettings()
       .then((fetched) => {
+        if (!fetched.length) return;
         setSettings(fetched);
-        setSelectedSetting(fetched[0]);
+        setSelectedSetting((current) => current === FALLBACK_SETTINGS[0] ? fetched[0] : current);
       })
       .catch(() => {
         // Keep the dungeon-only fallback - createRun still works either way.
       });
     listCharacters()
-      .then(setCharacters)
+      .then((available) => {
+        if (!available.length) return;
+        setCharacters(available);
+        setSelectedCharacter((current) => available.some((c) => c.id === current) ? current : available[0].id);
+      })
       .catch(() => {
-        // Keep Dr. Chronos alone - he's the API's default anyway.
+        // Keep both built-in character profiles.
       });
   }, []);
 
@@ -313,12 +320,8 @@ function App() {
     setSlainCombat(null);
   }, []);
 
-  async function runAction(action: () => Promise<RunView>, label = "Loading...") {
-    setLoadingLabel(label);
-    setIsLoading(true);
-    setError(null);
-    try {
-      const next = await action();
+  const { execute, isLoading, waiting } = useRunAction<RunView>(
+    (next) => {
       const fight = run?.pending_combat;
       if (run && fight) {
         // the fight just ended: beaten, or it took the last HP
@@ -334,7 +337,8 @@ function App() {
           : null,
       );
       setRun(next);
-    } catch (err) {
+    },
+    async (err) => {
       if (err instanceof RunLostError) {
         handleRunLost(err);
       } else {
@@ -351,9 +355,15 @@ function App() {
           // still unreachable - the error stays up and the next click retries
         }
       }
-    } finally {
-      setIsLoading(false);
-    }
+    },
+  );
+
+  function runAction(action: () => Promise<RunView>, label = "Loading...", animation?: ActionAnimation) {
+    return execute(() => {
+      setLoadingLabel(label);
+      setError(null);
+      return action();
+    }, animation);
   }
 
   if (run === null && isIntroOpen) {
@@ -375,98 +385,100 @@ function App() {
       <main className="game is-title">
         <Tooltips />
         <AudioControls className="is-floating" />
-        <TitleBackdrop />
-        <Brand />
-        <p className="title-tagline">A deckbuilder: hack your way down into a rogue AGI's code</p>
-        {/* the run's settings, as one console: who, where, how */}
-        <section className="boot-panel" aria-label="Run setup">
-          <SettingPicker
-            settings={settings}
-            selected={selectedSetting}
-            onSelect={setSelectedSetting}
-            disabled={isLoading}
-          />
-          <button
-            type="button"
-            className="boot-customize"
-            aria-expanded={isCustomizing}
-            aria-controls="run-options"
-            onClick={() => {
-              sfx.play("click");
-              setIsCustomizing(!isCustomizing);
-            }}
-          >
-            <span className="boot-customize-label">
-              Customize run <span aria-hidden="true">{isCustomizing ? "▾" : "▸"}</span>
-            </span>
-            <span className="boot-customize-summary">
-              {[
-                characters.find((hero) => hero.id === selectedCharacter)?.name ?? selectedCharacter,
-                programMode ? "Program" : "Classic",
-                difficulty === STORY_DIFFICULTY ? "Story" : `Threat ${difficulty}`,
-              ].join(" · ")}
-            </span>
-          </button>
-          {isCustomizing && (
-            <div id="run-options" className="boot-options">
-              <CharacterPicker
-                characters={characters}
-                selected={selectedCharacter}
-                onSelect={(character) => {
-                  sfx.play("select");
-                  setSelectedCharacter(character);
-                }}
-                disabled={isLoading}
-              />
-              <ModePicker
-                program={programMode}
-                onSelect={(program) => {
-                  sfx.play("select");
-                  setProgramMode(program);
-                }}
-                disabled={isLoading}
-              />
-              <DifficultyPicker
-                level={difficulty}
-                onSelect={(level) => {
-                  sfx.play("select");
-                  setDifficulty(level);
-                  rememberDifficulty(level);
-                }}
-                disabled={isLoading}
-              />
-            </div>
-          )}
-        </section>
-        {waitingNemesis && <NemesisHint nemesis={waitingNemesis} setting={selectedSetting} />}
-        <button
-          className="is-primary start-run"
-          disabled={isLoading || selectedSetting.trim() === ""}
-          onClick={() => {
-            sfx.play("select");
-            runAction(
-              async () => {
-                // the nemesis goes along once, then it is spent
-                const next = await createRun(
-                  selectedSetting,
-                  selectedCharacter,
-                  programMode,
-                  undefined,
-                  waitingNemesis,
-                  difficulty,
-                  isFirstRun,
+        <div className="title-layout">
+          <header className="title-art">
+            <h1 className="title-wordmark">Agentic<span><i>//</i>Rogue</span></h1>
+            <p className="title-tagline">Build a deck. Hack the AGI. Reach its core.</p>
+            <TitleBackdrop setting={selectedSetting} />
+          </header>
+          <section className="boot-panel" aria-label="Run setup">
+            <CharacterPicker
+              characters={characters}
+              selected={selectedCharacter}
+              onSelect={(character) => {
+                sfx.play("select");
+                setSelectedCharacter(character);
+              }}
+              disabled={isLoading}
+            />
+            <SettingPicker
+              settings={settings}
+              selected={selectedSetting}
+              onSelect={setSelectedSetting}
+              disabled={isLoading}
+            />
+            <button
+              type="button"
+              className="boot-customize"
+              aria-expanded={isCustomizing}
+              aria-controls="run-options"
+              onClick={() => {
+                sfx.play("click");
+                setIsCustomizing(!isCustomizing);
+              }}
+            >
+              <span className="boot-customize-label">
+                Run settings <span aria-hidden="true">{isCustomizing ? "\u2212" : "+"}</span>
+              </span>
+              <span className="boot-customize-summary">
+                {[
+                  programMode ? "Program" : "Classic",
+                  difficulty === STORY_DIFFICULTY ? "Story" : `Threat ${difficulty}`,
+                ].join(" · ")}
+              </span>
+            </button>
+            {isCustomizing && (
+              <div id="run-options" className="boot-options">
+                <ModePicker
+                  program={programMode}
+                  onSelect={(program) => {
+                    sfx.play("select");
+                    setProgramMode(program);
+                  }}
+                  disabled={isLoading}
+                />
+                <DifficultyPicker
+                  level={difficulty}
+                  onSelect={(level) => {
+                    sfx.play("select");
+                    setDifficulty(level);
+                    rememberDifficulty(level);
+                  }}
+                  disabled={isLoading}
+                />
+              </div>
+            )}
+            {waitingNemesis && <NemesisHint nemesis={waitingNemesis} setting={selectedSetting} />}
+            <button
+              className="is-primary start-run"
+              disabled={isLoading || selectedSetting.trim() === ""}
+              onClick={() => {
+                sfx.play("select");
+                runAction(
+                  async () => {
+                    // the nemesis goes along once, then it is spent
+                    const next = await createRun(
+                      selectedSetting,
+                      selectedCharacter,
+                      programMode,
+                      undefined,
+                      waitingNemesis,
+                      difficulty,
+                      isFirstRun,
+                    );
+                    clearNemesis();
+                    return next;
+                  },
+                  "Building the dungeon...",
                 );
-                clearNemesis();
-                return next;
-              },
-              "Building the dungeon...",
-            );
-          }}
-        >
-          Start run
-        </button>
+              }}
+            >
+              Start run
+            </button>
+          </section>
+        </div>
         {error && <p className="error toast">{error}</p>}
-        <LoadingIndicator active={isLoading} label={loadingLabel} />
+        <LoadingIndicator active={waiting} label={loadingLabel} />
         <button type="button" className="link-button replay-intro" disabled={isLoading} onClick={() => setIsIntroOpen(true)}>
           Replay intro
         </button>
@@ -477,6 +489,12 @@ function App() {
   const numFloors = numFloorsOf(run.nodes);
 
   function enterRoom() {
+    // Capture the station before the map unmounts. The side panel can
+    // activate a room even if the player has scrolled the map off screen.
+    const station = document.querySelector(".map-layout .map-node.is-current")?.getBoundingClientRect();
+    const x = station ? 100 * (station.left + station.width / 2) / window.innerWidth : 50;
+    const y = station ? 100 * (station.top + station.height / 2) / window.innerHeight : 50;
+    setRiftOrigin(x > 0 && x < 100 && y > 0 && y < 100 ? { x, y } : { x: 50, y: 50 });
     sfx.play("click");
     runAction(
       () => resolveCurrentNode(run!.run_id),
@@ -512,6 +530,7 @@ function App() {
   }
 
   const mapProps = {
+    hero: run.player.character,
     nodes: run.nodes,
     currentNodeId: run.current_node.id,
     reachableIds: (needsEnter ? switchChoices : run.available_choices).map((n) => n.id),
@@ -606,10 +625,10 @@ function App() {
           disabled={isLoading || slainCombat !== null}
           enemySlain={slainCombat !== null}
           onContinue={() => setSlainCombat(null)}
-          onPlayCard={(handIndex, slotIndex, banish) =>
-            runAction(() => playCard(run.run_id, handIndex, slotIndex, banish))
+          onPlayCard={(handIndex, slotIndex, banish, animation) =>
+            runAction(() => playCard(run.run_id, handIndex, slotIndex, banish), "Playing card...", animation)
           }
-          onEndTurn={(discard) => runAction(() => endCombatTurn(run.run_id, discard))}
+          onEndTurn={(discard, animation) => runAction(() => endCombatTurn(run.run_id, discard), "Ending turn...", animation)}
           onMoveQueued={(fromSlot, toSlot) => runAction(() => moveQueued(run.run_id, fromSlot, toSlot))}
           onTakeBack={(zone, index) => runAction(() => takeBack(run.run_id, zone, index))}
         />
@@ -811,9 +830,14 @@ function App() {
       {isBestiaryOpen && <BestiaryView currentSetting={run.setting} onClose={() => setIsBestiaryOpen(false)} />}
 
       {riftJump > 0 && (
-        <div key={riftJump} className={`rift-transition ${inCombat ? "is-enter" : "is-exit"}`} aria-hidden="true" />
+        <div
+          key={riftJump}
+          className={`rift-transition ${inCombat ? "is-enter" : "is-exit"}`}
+          style={inCombat ? { "--rift-x": `${riftOrigin.x}%`, "--rift-y": `${riftOrigin.y}%` } as CSSProperties : undefined}
+          aria-hidden="true"
+        />
       )}
-      <LoadingIndicator active={isLoading} label={loadingLabel} />
+      <LoadingIndicator active={waiting} label={loadingLabel} />
       {error && <p className="error toast">{error}</p>}
     </main>
   );

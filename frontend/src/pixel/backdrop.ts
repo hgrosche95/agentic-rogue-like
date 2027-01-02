@@ -51,7 +51,7 @@ export const rackHeight = (i: number) => 22 + Math.round(hash(i * 5 + 3) * 16);
 // the backdrops with an open sky get the scene's twinkling stars
 export const hasSky = (b: Backdrop) => b !== "dungeon";
 
-export function paintBackdrop(kind: Backdrop, r: Paint, d: Paint) {
+export function paintBackdrop(kind: Backdrop, r: Paint, d: Paint, distantCity?: () => void) {
   switch (kind) {
     case "dungeon":
       return dungeon(r, d);
@@ -62,7 +62,7 @@ export function paintBackdrop(kind: Backdrop, r: Paint, d: Paint) {
     case "carnival":
       return carnival(r, d);
     default:
-      return cyberpunk(r, d);
+      return cyberpunk(r, d, distantCity);
   }
 }
 
@@ -132,8 +132,9 @@ function dungeon(r: Paint, d: Paint) {
 
 // -------------------------------------------------------------- cyberpunk
 // the skyline: far towers with lit windows and server racks in front
-function cyberpunk(r: Paint, d: Paint) {
+function cyberpunk(r: Paint, d: Paint, distantCity?: () => void) {
   sky(r, d);
+  distantCity?.();
   d(X, FLOOR - 8, W, 8, C.violetLight);
   for (let x = X + 2; x < WIDTH; x += 9) {
     const h = 18 + Math.round(hash(x) * 30);

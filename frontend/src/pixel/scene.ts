@@ -1,3 +1,6 @@
+import { drawCombatLight, drawGlints, drawTransit, paintDistantCity, paintLighting } from "./lighting";
+import { ENEMY_RELEASE_AT, HIT_AT, PLAYER_HIT_AT, STEP_MS } from "../animationTimings";
+import { idlePoses, poseIndex } from "./enemyMotion";
 import type { CardType } from "../api";
 import { backdropFor, hasSky, paintBackdrop, rackHeight, rackX, RACKS, TORCHES, type Backdrop } from "./backdrop";
 import { enemySprite, type EnemySpec, type EnemySprite } from "./enemySprite";
@@ -5,8 +8,8 @@ import { FINAL_BOSS_CENTER, FinalBoss } from "./finalBoss";
 import { C, COLORS, RAMPS, RAMP } from "./palette";
 import { ENEMY_X, FLOOR, HEIGHT, KEYBOARD, MONITOR, PLAYER_X, RIFT_X, WIDTH } from "./layout";
 
-// The pixel arena: everything is drawn into a WIDTH x HEIGHT canvas, one
-// palette color per pixel, at integer coordinates only. The simulation steps
+// The pixel arena uses integer coordinates on a WIDTH x HEIGHT canvas.
+// Combat light is layered behind the palette sprites. The simulation steps
 // at a fixed 60 Hz (step), drawing happens once per animation frame (draw).
 // Poses are eased every step but only shown at ~12 fps, so motion reads like
 // a hand-animated sprite. The loop allocates nothing: particles, projectiles
@@ -83,7 +86,6 @@ const EV: Record<ArenaEvent, number> = {
   enemy_die: 27,
 };
 
-const STEP_MS = 1000 / 60;
 // how long the rift stays torn wide after a pulse arrives, in steps of STEP_MS,
 // and the same as milliseconds - the one source for that time. A caller waiting
 // for the rift to tear and settle (CombatPanel's boss intro) takes RIFT_WAIT_MS
@@ -93,8 +95,11 @@ const RIFT_FLARE_STEPS = 8;
 export const RIFT_FLARE_MS = RIFT_FLARE_STEPS * STEP_MS;
 // the pose is re-sampled every POSE_EVERY steps: ~12 fps sprite animation
 const POSE_EVERY = 5;
-// steps until a card's hit lands (hooks/useLagged ENEMY_HIT_MS = 550 ms)
-const HIT_AT = 33;
+const PULSE_AT = 2;
+const FIRE_AT = Math.floor(HIT_AT / 2);
+const BEAM_AT = HIT_AT - 4;
+// Projectiles advance once on the very frame they spawn.
+const FLIGHT_STEPS = HIT_AT - FIRE_AT + 1;
 
 const MAX_PARTICLES = 700;
 const MAX_PROJECTILES = 24;
@@ -131,11 +136,9 @@ const CABLE: [number, number][] = [];
     for (let k = 0; k < n; k++) CABLE.push([Math.round(x0 + ((x1 - x0) * k) / n), Math.round(y0 + ((y1 - y0) * k) / n)]);
   }
 }
-// the time from a pulse leaving the keyboard to the rift closing again:
-// Math.ceil(CABLE.length / 3) steps for the pulse to run the cable (step()
-// ages it 3 segments at a time) plus the flare of RIFT_FLARE_STEPS steps.
-// CombatPanel's boss intro waits this long so the band comes in after the rift.
-export const RIFT_WAIT_MS = (Math.ceil(CABLE.length / 3) + RIFT_FLARE_STEPS) * STEP_MS;
+// The pulse reaches the rift just before the projectile emerges.
+const CABLE_STRIDE = Math.ceil(CABLE.length / (FIRE_AT - PULSE_AT));
+export const RIFT_WAIT_MS = (Math.ceil(CABLE.length / CABLE_STRIDE) + RIFT_FLARE_STEPS) * STEP_MS;
 
 // cheap deterministic noise for flicker and jitter
 function hash(n: number): number {
@@ -181,8 +184,14 @@ export class PixelScene {
 
   // -- enemy
   private enemy: EnemySprite | null = null;
-  private enemyCanvas: HTMLCanvasElement | null = null;
-  private enemyFlashCanvas: HTMLCanvasElement | null = null;
+  private shape: NonNullable<EnemySpec["bodyShape"]> = "blob";
+  private poses: { sprite: EnemySprite; image: HTMLCanvasElement; flash: HTMLCanvasElement }[] = [];
+  private charge = 0;
+  private impactLight = 0;
+  private impactX = 0;
+  private impactY = 0;
+  private impactColor = "";
+  private floatY = 0;
   private enemyDead = false;
   private enemyAppear = 0;
   private enemyShield = 0; // 0..1, eased toward enemyBlock > 0
@@ -250,7 +259,10 @@ export class PixelScene {
   // stars of the machine world's sky
   private stars = new Int16Array(48);
 
-  constructor() {
+  private readonly combatLighting: boolean;
+
+  constructor(combatLighting = false) {
+    this.combatLighting = combatLighting;
     this.canvas = newCanvas(WIDTH, HEIGHT);
     const ctx = this.canvas.getContext("2d");
     if (!ctx) throw new Error("no 2d context");
@@ -269,6 +281,7 @@ export class PixelScene {
   setEnemy(spec: EnemySpec | null) {
     if (!spec) {
       this.enemy = null;
+      this.poses = [];
       this.finalBoss = null;
       return;
     }
@@ -281,11 +294,16 @@ export class PixelScene {
     if (sprite === this.enemy) return;
     this.enemy = sprite;
     this.finalBoss = spec.finalBoss ? this.newFinalBoss() : null;
-    this.enemyCanvas = this.spriteCanvas(sprite, false);
-    this.enemyFlashCanvas = this.spriteCanvas(sprite, true);
+    this.shape = spec.bodyShape ?? "blob";
+    const poses = this.finalBoss ? [] : this.reducedMotion ? [sprite] : idlePoses(sprite, this.shape);
+    this.poses = poses.map(frame => ({
+      sprite: frame, image: this.spriteCanvas(frame, false), flash: this.spriteCanvas(frame, true),
+    }));
+    this.ex = this.floatY = this.charge = this.glitch = this.enemyFlash = this.enemyShield = 0;
+    this.impactLight = 0;
     this.enemyDead = false;
     this.slowDeath = false;
-    this.enemyAppear = 24;
+    this.enemyAppear = this.reducedMotion ? 0 : 24;
   }
 
   // the boss phase the server reports - the final boss transforms on a new one
@@ -371,6 +389,11 @@ export class PixelScene {
     }
     this.tick++;
     const t = this.tick;
+    this.charge = 0;
+    if (this.impactLight > 0) this.impactLight--;
+    if (!this.reducedMotion && !this.finalBoss && this.shape === "ghost") {
+      this.floatY = Math.round(2 * Math.sin(t / 19));
+    }
 
     // default pose: resting on the keys, hammering them while typing
     let fx = 14;
@@ -415,8 +438,8 @@ export class PixelScene {
             fx = 16;
             fy = -27;
             item = 2;
-            lean = age > 26 && age < 32 ? -1 : 1;
-            rimTarget = Math.max(rimTarget, age < 26 ? age / 26 : 1);
+            lean = age > BEAM_AT && age < HIT_AT ? -1 : 1;
+            rimTarget = Math.max(rimTarget, Math.min(1, age / BEAM_AT));
             this.rimColor = C.red;
           }
           break;
@@ -560,7 +583,7 @@ export class PixelScene {
     this.stepProjectiles();
     for (let i = 0; i < MAX_PULSES; i++) {
       if (this.pulseAge[i] < 0) continue;
-      this.pulseAge[i] += 3;
+      this.pulseAge[i] += CABLE_STRIDE;
       if (this.pulseAge[i] >= CABLE.length) {
         this.pulseAge[i] = -1;
         this.riftFlare = RIFT_FLARE_STEPS;
@@ -573,7 +596,7 @@ export class PixelScene {
     const e = this.enemy;
     if (this.finalBoss) return FINAL_BOSS_CENTER;
     if (!e) return [ENEMY_X, FLOOR - 14];
-    return [ENEMY_X, FLOOR - e.h + Math.round((e.top + e.h) / 2)];
+    return [ENEMY_X, FLOOR - e.h + Math.round((e.top + e.h) / 2) + this.floatY];
   }
 
   // A program line's hit landing (CombatPanel plays a program out line by
@@ -625,21 +648,29 @@ export class PixelScene {
       // -- cards
       case EV.attack: {
         if (age < 12 && age % 2 === 0) this.keysLit = 3;
-        if (age === 2) this.pulse();
-        if (age === 16) this.fire(RIFT_X + 2, FLOOR - 26, ecx - 4, ecy, HIT_AT - 16, RAMP.cyan, 3, 8, 18);
-        if (age === HIT_AT) this.shakeFor(4, 1);
+        if (age === PULSE_AT) this.pulse();
+        if (age === FIRE_AT) this.fire(RIFT_X + 2, FLOOR - 26, ecx - 4, ecy, FLIGHT_STEPS, RAMP.cyan, 3, 8, 18);
+        if (age === HIT_AT) {
+          this.shakeFor(4, 1);
+          // A short orange cut crossing the cyan projectile's impact.
+          if (!this.reducedMotion) {
+            for (let i = -4; i <= 4; i++) {
+              this.spawn(ecx - 4 + i, ecy - i, i * 0.27, -i * 0.27, 9 - Math.abs(i), RAMP.amber, 2);
+            }
+          }
+        }
         return age > HIT_AT + 10;
       }
       case EV.final_strike: {
         const tipX = PLAYER_X + 22;
         const tipY = FLOOR - 28;
-        if (age < 26 && age % 2 === 0) {
+        if (age < BEAM_AT && age % 2 === 0) {
           // sparks spiral in to the muzzle
           const a = age * 0.9;
-          const r = 12 - age * 0.35;
+          const r = 12 - (age / BEAM_AT) * 9;
           this.spawn(tipX + Math.cos(a) * r, tipY + Math.sin(a) * r, -Math.cos(a) * 0.5 - Math.sin(a) * 0.3, -Math.sin(a) * 0.5 + Math.cos(a) * 0.3, 14, RAMP.red, 1, 0);
         }
-        if (age === 26) {
+        if (age === BEAM_AT) {
           this.flash = 3;
           this.shakeFor(12, 2);
           this.burst(tipX, tipY, 12, RAMP.red, 1.6);
@@ -651,14 +682,20 @@ export class PixelScene {
         return age > 56;
       }
       case EV.damage_boost: {
-        if (age === 2) this.pulse();
-        if (age === 16) {
+        if (age === PULSE_AT) this.pulse();
+        if (age === FIRE_AT) {
           // the load spread three ways out of the rift
-          for (let k = -1; k <= 1; k++) this.fire(RIFT_X + 2, FLOOR - 26, ecx - 6, ecy + k * 10, 14 + Math.abs(k) * 3, RAMP.cyan, 1, 6 + k * 6, 6);
+          for (let k = -1; k <= 1; k++) this.fire(RIFT_X + 2, FLOOR - 26, ecx - 6, ecy + k * 10, FLIGHT_STEPS - (k === 0 ? 2 : 0), RAMP.cyan, 1, 6 + k * 6, 6);
         }
         return age > 50;
       }
       case EV.block: {
+        if (age === HIT_AT && !this.reducedMotion) {
+          // Two blue glints run from the centre of the barrier to its ends.
+          for (const sign of [-1, 1]) {
+            this.spawn(92, FLOOR - 15, 0, sign * 1.1, 14, RAMP.cyan, 3);
+          }
+        }
         if (age >= 4 && age < 20) {
           const y = FLOOR - Math.round(((age - 4) / 16) * 30);
           this.spawn(89 + hash(age) * 5, y, (hash(age * 3) - 0.5) * 0.8, -0.4, 12, RAMP.amber, 1, 0.02);
@@ -666,6 +703,11 @@ export class PixelScene {
         return age > 40;
       }
       case EV.heal: {
+        if (age === HIT_AT && !this.reducedMotion) {
+          for (const dx of [-7, 0, 7]) {
+            this.spawn(chestX + dx, chestY - 5, 0, dx ? -0.55 : -0.85, 17, RAMP.green, 3);
+          }
+        }
         if (age > 8 && age < 30 && age % 3 === 0) {
           this.spawn(PLAYER_X + 8 + hash(age) * 3, FLOOR - 34, (hash(age * 5) - 0.5) * 0.3, -0.4, 22, RAMP.green, 1, -0.005);
         }
@@ -745,16 +787,35 @@ export class PixelScene {
       case EV.enemy_attack_blocked: {
         const blocked = kind === EV.enemy_attack_blocked;
         if (this.finalBoss) return this.finalBoss.attack(age, blocked && this.wall > 0.3 ? 93 : chestX + 2, chestY, blocked);
-        if (age < 8) this.ex = 3;
-        if (age === 8) {
-          this.ex = -7;
-          const e = this.enemy;
-          const ramp = e ? e.ramp : RAMP.red;
-          const toX = kind === EV.enemy_attack_blocked && this.wall > 0.3 ? 93 : chestX + 2;
-          this.fire(ecx - 10, ecy + 3, toX, chestY, 13, ramp, 3, 4, 18);
+        const release = ENEMY_RELEASE_AT;
+        const ramp = this.enemy?.ramp ?? RAMP.red;
+        const heavy = this.shape === "brute";
+        const machine = this.shape === "machine";
+        if (age < release && !this.reducedMotion) {
+          this.charge = (age + 1) / release;
+          this.ex = (machine ? 2 : 5) * this.charge ** 2;
         }
-        if (age === 21) this.shakeFor(6, kind === EV.enemy_attack_blocked ? 1 : 2);
-        return age > 40;
+        if (age === release) {
+          if (!this.reducedMotion) this.ex = machine ? 3 : heavy ? -10 : -7;
+          const toX = blocked && this.wall > 0.3 ? 93 : chestX + 2;
+          const travel = PLAYER_HIT_AT - release + 1;
+          const arc = machine ? 0 : heavy ? 9 : 4;
+          const count = this.shape === "swarm" ? 3 : 1;
+          for (let i = 0; i < count; i++) {
+            const spread = i - (count - 1) / 2;
+            this.fire(ecx - 17, ecy + spread * 8, toX, chestY, travel, ramp,
+              count > 1 ? 2 : heavy ? 4 : 3, arc - spread * 5, 18 / count);
+          }
+        }
+        if (age === PLAYER_HIT_AT) {
+          this.shakeFor(6, blocked ? 1 : 2);
+          if (blocked && !this.reducedMotion) {
+            for (let k = -3; k <= 3; k++) {
+              this.spawn(this.wall > 0.3 ? 93 : chestX + 2, chestY, 1.8 - Math.abs(k) * 0.3, k * 0.65, 12, RAMP.cyan, 2);
+            }
+          }
+        }
+        return age > PLAYER_HIT_AT + 12;
       }
       case EV.enemy_brace: {
         if (age < 12 && age % 2 === 0) this.spawn(ENEMY_X - 24, FLOOR - hash(age) * 30, 0, -0.3, 14, RAMP.steel, 1, 0);
@@ -876,6 +937,12 @@ export class PixelScene {
       if (!this.jcard[i]) this.spawn(this.tmp[0], this.tmp[1], 0, 0, 8, this.jramp[i], 1, 0);
       if (this.jage[i] >= this.jdur[i]) {
         this.jlive[i] = 0;
+        if (this.jburst[i] && !this.jcard[i]) {
+          this.impactLight = 12;
+          this.impactX = this.jx1[i];
+          this.impactY = this.jy1[i];
+          this.impactColor = COLORS[RAMPS[this.jramp[i]][1]];
+        }
         if (this.jburst[i]) this.burst(this.jx1[i], this.jy1[i], this.jburst[i], this.jramp[i], 1.5);
       }
     }
@@ -894,7 +961,7 @@ export class PixelScene {
   }
 
   private shatterEnemy() {
-    const e = this.enemy;
+    const e = this.currentPose()?.sprite ?? this.enemy;
     if (!e || this.enemyDead) return;
     this.enemyDead = true;
     if (this.finalBoss) return this.finalBoss.die();
@@ -902,8 +969,8 @@ export class PixelScene {
     if (this.reducedMotion) return;
     this.flash = 2;
     this.shakeFor(10, 2);
-    const ox = ENEMY_X - Math.floor(e.w / 2);
-    const oy = FLOOR - e.h;
+    const ox = ENEMY_X - Math.floor(e.w / 2) + Math.round(this.ex);
+    const oy = FLOOR - e.h + this.floatY;
     const [cx, cy] = this.enemyCenter();
     let n = 0;
     for (let y = 0; y < e.h; y += 2) {
@@ -927,7 +994,7 @@ export class PixelScene {
     this.ctx.fillRect(Math.round(x), Math.round(y), w, h);
   }
 
-  // a 50% checkerboard in one palette color - the only "transparency" there is
+  // a 50% checkerboard in one palette color
   private dither(x: number, y: number, w: number, h: number, c: number) {
     let p = this.patterns[c];
     if (p === undefined) {
@@ -952,6 +1019,23 @@ export class PixelScene {
     const t = this.tick;
     ctx.drawImage(this.bg, 0, 0);
     this.drawAmbient(t);
+    if (this.combatLighting && !this.night) {
+      drawGlints(ctx, this.reducedMotion ? 0 : t, this.reducedMotion ? 0 : this.riftFlare);
+      if (this.backdrop === "cyberpunk") drawTransit(ctx, this.reducedMotion ? 0 : t);
+      if (!this.reducedMotion) {
+        if (this.charge && this.enemy) {
+          drawCombatLight(ctx, ENEMY_X - 17, this.enemyCenter()[1], COLORS[RAMPS[this.enemy.ramp][1]], this.charge);
+        }
+        for (let i = 0; i < MAX_PROJECTILES; i++) {
+          if (!this.jlive[i] || this.jcard[i]) continue;
+          this.projectilePos(i, this.tmp);
+          drawCombatLight(ctx, this.tmp[0], this.tmp[1], COLORS[RAMPS[this.jramp[i]][1]], this.jsize[i] / 4);
+        }
+        if (this.impactLight) {
+          drawCombatLight(ctx, this.impactX, this.impactY, this.impactColor, this.impactLight / 10);
+        }
+      }
+    }
     if (this.tower > 0.05) this.drawTower();
     if (this.finalBoss) this.finalBoss.draw(this.ex, this.enemyFlash > 0, this.glitch, this.enemyShield);
     else if (this.enemy && !this.enemyDead) this.drawEnemy(t);
@@ -1076,20 +1160,21 @@ export class PixelScene {
     }
   }
 
+  private currentPose() {
+    return this.poses[this.poses.length > 1 ? poseIndex(this.shape, this.tick) : 0];
+  }
+
   private drawEnemy(t: number) {
-    const e = this.enemy;
-    const img = this.enemyCanvas;
-    const flashImg = this.enemyFlashCanvas;
-    if (!e || !img || !flashImg) return;
-    const hover = Math.floor(t / 20) % 2;
+    const pose = this.currentPose();
+    if (!pose) return;
+    const { sprite: e, image: img, flash: flashImg } = pose;
     const x = ENEMY_X - Math.floor(e.w / 2) + Math.round(this.ex);
-    let y = FLOOR - e.h - hover;
-    if (this.enemyAppear > 0) y += Math.round(this.enemyAppear / 3);
+    const y = FLOOR - e.h + this.floatY - Math.round(6 * (this.enemyAppear / 24) ** 2);
 
     // contact shadow
     const [, cy] = this.enemyCenter();
-    const sw = Math.round((FLOOR - cy) * 1.4) + 6;
-    this.dither(ENEMY_X - Math.floor(sw / 2), FLOOR, sw, 2, C.ink);
+    const sw = Math.round((FLOOR - cy) * 1.4) + 6 + this.floatY * 3;
+    this.dither(ENEMY_X + Math.round(this.ex * 0.6) - Math.floor(sw / 2), FLOOR, sw, 2, C.ink);
 
     const ctx = this.ctx;
     if (this.enemyFlash > 0) {
@@ -1104,9 +1189,25 @@ export class PixelScene {
       ctx.drawImage(img, x, y);
     }
 
-    // blink
-    if (t % 190 < 7 && this.enemyFlash === 0) {
-      for (const eye of e.eyes) {
+    if (this.charge > 0 && !this.enemyFlash) {
+      const color = RAMPS[e.ramp][1];
+      for (const eye of e.eyes) this.rect(x + eye.x, y + eye.y, eye.s, eye.s, color);
+      const radius = Math.round(9 - 7 * this.charge);
+      for (let i = 0; i < 6; i++) {
+        const angle = i * Math.PI / 3 + this.charge;
+        this.rect(ENEMY_X - 17 + radius * Math.cos(angle), cy + radius * Math.sin(angle), 2, 2, color);
+      }
+      this.rect(ENEMY_X - 18, cy - 1, 3, 3, C.white);
+    } else if (!this.enemyFlash && !this.glitch && !this.reducedMotion) {
+      for (let i = 0; i < e.eyes.length; i++) {
+        const eye = e.eyes[i];
+        if (this.shape === "machine") {
+          const scan = Math.round((eye.s - 1) * (1 + Math.sin(t / 21)) / 2);
+          this.rect(x + eye.x + scan, y + eye.y, 1, eye.s, C.cyanHi);
+          continue;
+        }
+        const phase = this.shape === "swarm" ? Math.floor(i / 2) * 37 : 0;
+        if ((t + phase) % 190 >= 7) continue;
         // lids down: the socket takes the skin color, a dark lash line across
         this.rect(x + eye.x - 1, y + eye.y - 1, eye.s + 2, eye.s + 2, e.body[1]);
         this.rect(x + eye.x - 1, y + eye.y + Math.floor(eye.s / 2), eye.s + 2, 1, C.ink);
@@ -1183,12 +1284,12 @@ export class PixelScene {
       const kind = this.akind[i];
       const age = this.aage[i];
       if (age < 0) continue;
-      if (kind === EV.final_strike && age >= 26 && age < 36) {
+      if (kind === EV.final_strike && age >= BEAM_AT && age < HIT_AT + 3) {
         // the Kernel Panic beam: white core, red glow, flickering
         const x0 = PLAYER_X + 22;
         const [ex, ey] = this.enemyCenter();
         const y0 = FLOOR - 28;
-        const w = age < 30 ? 3 : 1;
+        const w = age < HIT_AT ? 3 : 1;
         for (let x = x0; x < ex; x++) {
           const y = Math.round(y0 + ((ey - y0) * (x - x0)) / (ex - x0));
           const j = hash(x + age * 31) > 0.85 ? 1 : 0;
@@ -1245,6 +1346,16 @@ export class PixelScene {
         continue;
       }
       const s = this.jsize[i];
+      // Enemy rounds cross the white rift. Keep an ink silhouette even
+      // there, and a short trail pointing back to the shooter.
+      if (this.jx0[i] > this.jx1[i] && this.jburst[i] > 0) {
+        const trail = Math.min(10, Math.round(this.jx0[i] - x));
+        if (trail > 0 && !this.reducedMotion) {
+          this.rect(x, y - 1, trail, 3, ramp[2]);
+          this.rect(x, y, Math.ceil(trail * 0.8), 1, ramp[1]);
+        }
+        this.rect(x - s - 1, y - s - 1, s * 2 + 3, s * 2 + 3, C.ink);
+      }
       this.rect(x - s, y - s, s * 2 + 1, s * 2 + 1, ramp[2]);
       this.rect(x - s + 1, y - s + 1, s * 2 - 1, s * 2 - 1, ramp[1]);
       this.rect(x, y, 1, 1, C.white);
@@ -1588,7 +1699,10 @@ export class PixelScene {
       for (let x = 0; x < sprite.w; x++) {
         const p = sprite.pixels[y * sprite.w + x];
         if (!p) continue;
-        ctx.fillStyle = COLORS[flash ? (p - 1 === C.ink ? C.ink : C.white) : p - 1];
+        // A narrow rim on the silhouette facing the rift, away from the eyes.
+        if (this.combatLighting && !flash && p - 1 === C.ink && (x === 0 || !sprite.pixels[y * sprite.w + x - 1])) {
+          ctx.fillStyle = y < sprite.h * 0.6 ? "#6fe6ef" : "#298299";
+        } else ctx.fillStyle = COLORS[flash ? (p - 1 === C.ink ? C.ink : C.white) : p - 1];
         ctx.fillRect(x, y, 1, 1);
       }
     }
@@ -1621,8 +1735,10 @@ export class PixelScene {
     r(0, 63, RIFT_X, 1, C.wood0);
     for (let x = 0; x < RIFT_X; x += 6) r(x, 64, 6, FLOOR - 64, (x / 6) % 2 ? C.wood0 : C.wood1);
     // warm light pooling under the lamp
-    d(PLAYER_X - 14, 20, 28, 40, C.wood3);
-    d(PLAYER_X - 20, 40, 40, 20, C.wood2);
+    if (!this.combatLighting) {
+      d(PLAYER_X - 14, 20, 28, 40, C.wood3);
+      d(PLAYER_X - 20, 40, 40, 20, C.wood2);
+    }
     // lamp
     r(PLAYER_X, 0, 1, 14, C.ink);
     r(PLAYER_X - 4, 14, 9, 1, C.ink);
@@ -1673,21 +1789,23 @@ export class PixelScene {
     r(12, 34, 7, 6, C.ink);
     r(13, 35, 5, 4, C.steel);
     r(13, 35, 2, 1, C.white);
-    // chalkboard between the pult and the rift
-    r(84, 44, 26, 16, C.wood3);
-    r(85, 45, 24, 14, C.ink);
-    r(86, 46, 22, 12, C.greenDark);
-    d(86, 46, 22, 12, C.ink);
-    const chalk = [
-      [88, 48, 7],
-      [96, 48, 5],
-      [88, 51, 11],
-      [89, 54, 6],
-      [97, 54, 8],
-      [100, 51, 5],
-    ];
-    for (const [x, y, w] of chalk) r(x, y, w, 1, C.coat);
-    r(84, 60, 26, 1, C.wood4);
+    // The combat bench has an oscilloscope in place of the chalkboard.
+    if (!this.combatLighting) {
+      r(84, 44, 26, 16, C.wood3);
+      r(85, 45, 24, 14, C.ink);
+      r(86, 46, 22, 12, C.greenDark);
+      d(86, 46, 22, 12, C.ink);
+      const chalk = [
+        [88, 48, 7],
+        [96, 48, 5],
+        [88, 51, 11],
+        [89, 54, 6],
+        [97, 54, 8],
+        [100, 51, 5],
+      ];
+      for (const [x, y, w] of chalk) r(x, y, w, 1, C.coat);
+      r(84, 60, 26, 1, C.wood4);
+    }
 
     // ----- the pult, keyboard and cable
     const k = KEYBOARD;
@@ -1713,7 +1831,7 @@ export class PixelScene {
     // ----- the machine world: the setting's backdrop (backdrop.ts)
     const X = RIFT_X + 1;
     const W = WIDTH - X;
-    paintBackdrop(this.backdrop, r, d);
+    paintBackdrop(this.backdrop, r, d, this.combatLighting ? () => paintDistantCity(ctx) : undefined);
     // the grid floor, converging on a point behind the enemy
     r(X, FLOOR, W, HEIGHT - FLOOR, C.ink);
     for (let y = FLOOR, gap = 1; y < HEIGHT; y += gap, gap++) r(X, y, W, 1, y === FLOOR ? C.cyanMid : C.cyanDark);
@@ -1725,6 +1843,8 @@ export class PixelScene {
         if (x > X && x < WIDTH) r(x, y, 1, 1, C.cyanDark);
       }
     }
+
+    if (this.combatLighting) paintLighting(ctx, this.backdrop);
 
     // ----- the monitor over the rift
     const M = MONITOR;

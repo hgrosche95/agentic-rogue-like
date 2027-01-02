@@ -885,13 +885,14 @@ body > .card-drag.type-batch {
    card's own colour instead of the generic button cyan */
 .hand .hand-card {
   transition:
-    transform var(--dur) var(--ease-out),
+    transform var(--card-return, var(--dur)) var(--ease-out),
     box-shadow var(--dur-fast) var(--ease-out),
     border-color var(--dur-fast) var(--ease-out),
     opacity var(--dur-fast) var(--ease-out);
 }
 
 .hand .hand-card:hover:not(:disabled) {
+  transition-duration: var(--card-hover, var(--dur-fast)), var(--dur-fast);
   border-color: var(--card);
   background: var(--panel);
   box-shadow:
@@ -941,21 +942,22 @@ button.field-slot.is-queued:hover:not(:disabled) {
 }
 
 /* the card waiting in its slot appears as the flying copy touches down
-   (cardFlight.ts: settled at 85% of FLIGHT_MS, then fading), cross-fading
+   (cardFlight.ts), cross-fading
    with it, and flashes once in its colour */
 .field-slot.is-occupied.is-landing,
 .line-socket.is-landing {
-  animation: slot-touchdown var(--dur-slow) var(--ease-out) 400ms both;
+  animation: slot-touchdown var(--landing-duration) var(--ease-out) var(--landing-delay) both;
 }
 
 @keyframes slot-touchdown {
   from {
     opacity: 0;
-    transform: scale(0.94);
+    transform: scale(1.04);
     box-shadow: 0 0 0 4px var(--card), 0 0 36px var(--card);
   }
-  35% {
+  45% {
     opacity: 1;
+    transform: scale(0.97);
   }
 }
 
@@ -1357,12 +1359,15 @@ button.field-slot.is-queued:hover:not(:disabled) {
   left: 50%;
   top: 52%;
   z-index: 3;
-  width: clamp(190px, 36%, 540px);
+  box-sizing: border-box;
+  width: max-content;
+  min-width: min(42%, 580px);
+  max-width: 96%;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 0.25cqw;
-  padding: max(6px, 0.9cqw) 0;
+  padding: max(5px, 0.7cqw) clamp(14px, 4cqw, 65px);
   overflow: hidden;
   pointer-events: none;
   transform: translate(-50%, -50%);
@@ -1371,11 +1376,18 @@ button.field-slot.is-queued:hover:not(:disabled) {
 
 .turn-banner.is-enemy {
   --banner: var(--danger);
+  /* Use the monitor area so the full volley stays visible below it. */
+  top: 26%;
 }
 
 .turn-banner.is-phase {
   --banner: var(--gold);
   width: clamp(240px, 56%, 820px);
+}
+
+@container (max-width: 480px) {
+  .turn-banner.is-enemy { top: 29%; }
+  .turn-banner .turn-banner-sub { letter-spacing: 0.08em; line-height: 1.1; }
 }
 
 /* the band: a dark strip with glowing rails, wiped in from the left */
@@ -1430,11 +1442,15 @@ button.field-slot.is-queued:hover:not(:disabled) {
   position: relative;
   font-family: var(--font-head);
   font-weight: 900;
-  font-size: max(15px, 3.3cqw);
-  line-height: 1;
-  letter-spacing: 0.22em;
+  max-width: 100%;
+  font-size: clamp(14px, 3cqw, 44px);
+  line-height: 1.12;
+  letter-spacing: 0.14em;
   text-transform: uppercase;
-  white-space: nowrap;
+  white-space: normal;
+  text-wrap: balance;
+  text-align: center;
+  overflow-wrap: anywhere;
   color: #fff;
   text-shadow: 0 0 6px var(--banner), 0 0 18px var(--banner);
   animation: banner-title var(--banner-ms, 850ms) var(--ease-out) both;
@@ -1462,6 +1478,8 @@ button.field-slot.is-queued:hover:not(:disabled) {
 
 .turn-banner-sub {
   max-width: 92%;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
   font-family: var(--font-body);
   font-weight: 700;
   font-size: max(11px, 1.25cqw);
@@ -1806,9 +1824,9 @@ button.field-slot.is-queued:hover:not(:disabled) {
    another (RewardScreen's FLIP_* timings) - a rare one shines as it comes
    up. Only transform and opacity move. ---------- */
 .reward-slot {
-  --flip-at: calc(380ms + var(--i, 0) * 230ms);
+  --reveal-at: calc(var(--flip-at) + var(--flip-ms) / 2);
   position: relative;
-  animation: reward-slot-deal var(--dur-slow) var(--ease-out) calc(var(--i, 0) * 90ms) both;
+  animation: reward-slot-deal var(--flip-ms) var(--ease-out) var(--deal-at) both;
 }
 
 .reward-slot > .hand-card.reward-card {
@@ -1819,7 +1837,7 @@ button.field-slot.is-queued:hover:not(:disabled) {
 /* (a pick takes over with its own flare - see OverlayStage) */
 .reward-slot > .hand-card.reward-card:not(.is-picked, .is-passed) {
   /* backwards only: once turned it takes hover lifts again */
-  animation: reward-flip 560ms var(--ease-in-out) var(--flip-at) backwards;
+  animation: reward-flip var(--flip-ms) var(--ease-in-out) var(--flip-at) backwards;
 }
 
 /* the back: a dark circuit weave with the AGI's mark, until the card is
@@ -1827,7 +1845,8 @@ button.field-slot.is-queued:hover:not(:disabled) {
 .reward-card-back {
   position: absolute;
   inset: 0;
-  z-index: 3;
+  z-index: 8;
+  color: #7ceeff;
   display: grid;
   place-items: center;
   border-radius: inherit;
@@ -1839,17 +1858,14 @@ button.field-slot.is-queued:hover:not(:disabled) {
   box-shadow: inset 0 0 0 1px rgba(52, 231, 255, 0.45), inset 0 0 0 7px #0b0b22, inset 0 0 0 8px rgba(52, 231, 255, 0.2);
   opacity: 0;
   pointer-events: none;
-  animation: reward-back 560ms linear var(--flip-at) backwards;
+  animation: reward-back var(--flip-ms) linear var(--flip-at) backwards;
 }
 
-.reward-card-back::after {
-  content: "</>";
-  font-family: var(--font-head);
-  font-weight: 900;
-  font-size: 1.6rem;
-  color: var(--cyan-bright);
-  text-shadow: 0 0 12px var(--cyan);
+.reward-slot.is-rare .reward-card-back {
+  color: #ffda7c;
+  box-shadow: inset 0 0 0 2px #d39748, inset 0 0 0 6px #100f29, inset 0 0 0 8px #926539;
 }
+.reward-card-back svg { filter: drop-shadow(0 0 6px currentColor); }
 
 /* a rare card: a sweep of light across its face, a gold halo and a pop */
 .reward-card-shine {
@@ -1866,7 +1882,7 @@ button.field-slot.is-queued:hover:not(:disabled) {
     transparent 60%
   );
   opacity: 0;
-  animation: reward-shine 900ms var(--ease-out) calc(var(--flip-at) + 300ms) both;
+  animation: reward-shine var(--flip-ms) var(--ease-out) var(--reveal-at) both;
 }
 
 .reward-glow {
@@ -1877,7 +1893,34 @@ button.field-slot.is-queued:hover:not(:disabled) {
   pointer-events: none;
   box-shadow: 0 0 34px 6px rgba(255, 216, 74, 0.7), 0 0 80px 10px rgba(255, 216, 74, 0.3);
   opacity: 0;
-  animation: reward-glow 1.2s var(--ease-out) calc(var(--flip-at) + 280ms) both;
+  animation: reward-glow calc(var(--flip-ms) * 2) var(--ease-out) var(--reveal-at) both;
+}
+
+/* Pixel sparks live outside the button so its overflow never clips them. */
+@media (prefers-reduced-motion: no-preference) {
+  .reward-slot:not(:has(.is-picked, .is-passed)) > .reward-glow::before,
+  .reward-slot:not(:has(.is-picked, .is-passed)) > .reward-glow::after {
+    content: "";
+    position: absolute;
+    top: 16%;
+    left: -6px;
+    width: 4px;
+    height: 4px;
+    background: #fff3bd;
+    box-shadow: -6px 21px #ffbf42, 3px -16px #fff, -2px 63px #ffe292, -8px 101px #ffbf42;
+    animation: reward-sparks calc(var(--flip-ms) * 1.4) ease-out var(--reveal-at) both;
+  }
+  .reward-slot:not(:has(.is-picked, .is-passed)) > .reward-glow::after {
+    left: auto;
+    right: -6px;
+    scale: -1 1;
+    top: 22%;
+  }
+}
+@keyframes reward-sparks {
+  from { opacity: 0; transform: translate(4px, 12px); }
+  32% { opacity: 1; }
+  to { opacity: 0; transform: translate(-5px, -38px); }
 }
 
 .reward-slot:has(> .rarity-rare) {
@@ -1886,8 +1929,8 @@ button.field-slot.is-queued:hover:not(:disabled) {
 
 .reward-slot:has(> .rarity-rare):not(:has(.is-picked, .is-passed)) {
   animation:
-    reward-slot-deal var(--dur-slow) var(--ease-out) calc(var(--i, 0) * 90ms) both,
-    reward-rare-pop 460ms var(--ease-pop) calc(var(--flip-at) + 280ms);
+    reward-slot-deal var(--flip-ms) var(--ease-out) var(--deal-at) both,
+    reward-rare-pop var(--flip-ms) var(--ease-pop) var(--reveal-at);
 }
 
 /* picked (or passed over) before it turned: no back, no halo left behind */
@@ -1905,13 +1948,18 @@ button.field-slot.is-queued:hover:not(:disabled) {
 @keyframes reward-slot-deal {
   from {
     opacity: 0;
-    transform: translateY(44px) rotate(-5deg) scale(0.94);
+    transform: translateY(26px) rotate(-3deg) scale(0.96);
   }
 }
 
 @keyframes reward-flip {
   from {
+    animation-timing-function: ease-in;
     transform: perspective(900px) rotateY(180deg);
+  }
+  50% {
+    animation-timing-function: ease-out;
+    transform: perspective(900px) rotateY(90deg) translateY(-8px);
   }
   to {
     transform: perspective(900px) rotateY(0deg);

@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { sfx } from "../audio";
 import { tempoMs } from "../tempo";
-import { ENEMY_HIT_MS } from "./useLagged";
+import { ENEMY_HIT_MS, PLAYER_HIT_MS } from "./useLagged";
 
 export interface HpExchange {
   id: number;
@@ -36,7 +36,7 @@ export function useHpExchange(playerHp: number, enemyHp: number): HpExchange | n
     // as the pulse comes out of the rift (see useLagged's ENEMY_HIT_MS)
     if (exchange.enemyDelta < 0) sfx.play("impact", { delayMs: tempoMs(ENEMY_HIT_MS) });
     // after the enemy's wind-up (CombatPanel's end of turn)
-    if (exchange.playerDelta < 0) sfx.play("player_hit", { delayMs: tempoMs(260) });
+    if (exchange.playerDelta < 0) sfx.play("player_hit", { delayMs: tempoMs(PLAYER_HIT_MS) });
   }, [exchange]);
 
   return exchange;

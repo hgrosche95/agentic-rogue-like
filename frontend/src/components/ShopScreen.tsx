@@ -4,9 +4,10 @@ import { sfx } from "../audio";
 import { ScriptIcon } from "./ScriptSlots";
 import { pickClass, useOverlayPick } from "../overlayStage";
 import { flyInto } from "../cardFlight";
-import { ArtifactIcon } from "./ArtifactIcon";
+import { ArtifactModule } from "./ArtifactModule";
 import { CardFace } from "./CardFace";
 import { CardFitTag } from "./CardFitTag";
+import { RoomHeader } from "./RoomHeader";
 import { RichText } from "./RichText";
 
 function PriceTag({ price, sold, affordable }: { price: number; sold: boolean; affordable: boolean }) {
@@ -92,10 +93,11 @@ export function ShopScreen({
 
   return (
     <div className="reward-screen shop-screen">
-      <h2>Black market</h2>
-      <p className="reward-hint">
-        You have <b className="shop-credits">{gold} credits</b>. Buy what you can afford, then move on.
-      </p>
+      <RoomHeader kind="shop" line="night shift" />
+      <div className="room-heading">
+        <h2>Black market</h2>
+        <b className="shop-credits" aria-live="polite">{gold} credits</b>
+      </div>
 
       <h3 className="shop-section">Cards</h3>
       <div className="reward-cards shop-cards">
@@ -149,9 +151,7 @@ export function ShopScreen({
                   onBuyArtifact(index);
                 }}
               >
-                <span className="artifact-badge is-large">
-                  <ArtifactIcon id={artifact.id} size={30} />
-                </span>
+                <ArtifactModule id={artifact.id} />
                 <span className="artifact-name">{artifact.name}</span>
                 <span className="artifact-description">
                   <RichText text={artifact.description} />

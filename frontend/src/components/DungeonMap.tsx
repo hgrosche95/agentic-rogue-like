@@ -1,6 +1,8 @@
 import { useMemo, useState, type CSSProperties } from "react";
 import { useMediaQuery } from "../hooks/useMediaQuery";
-import type { MapNode, NodeType } from "../api";
+import { MapScenery, Station, Tower, Traveller } from "./MapScenery";
+import "../cityMap.css";
+import type { Character, MapNode, NodeType } from "../api";
 import { sfx } from "../audio";
 import { layerLabel } from "../layers";
 import { NODE_STYLE } from "../nodeTypes";
@@ -10,9 +12,9 @@ import { reachableFrom } from "../routes";
 // left-right - a vertical ascent the player scrolls through. On wide
 // (desktop) screens the same graph lies down sideways instead - layers run
 // left-to-right - so it fits the viewport without scrolling.
-const VERTICAL = { SIBLING_W: 70, FLOOR_H: 84, PAD_X: 34, PAD_TOP: 44, PAD_BOTTOM: 30, LABEL: 38 };
-const HORIZONTAL = { FLOOR_W: 112, SIBLING_H: 76, PAD_X: 40, PAD_TOP: 88, PAD_BOTTOM: 34 };
-const HORIZONTAL_QUERY = "(min-width: 900px)";
+const VERTICAL = { SIBLING_W: 74, FLOOR_H: 94, PAD_X: 36, PAD_TOP: 66, PAD_BOTTOM: 40, LABEL: 48 };
+const HORIZONTAL = { FLOOR_W: 112, SIBLING_H: 96, PAD_X: 46, PAD_TOP: 108, PAD_BOTTOM: 78 };
+const HORIZONTAL_QUERY = "(min-width: 901px)";
 const NODE_R = 15;
 const BOSS_R = 21;
 
@@ -94,12 +96,14 @@ function MapCursor({
   r,
   floor,
   label,
+  hero,
   enterable,
 }: {
   at: { x: number; y: number };
   r: number;
   floor: number;
   label: string;
+  hero: Character;
   enterable: boolean;
 }) {
   const d = r + 9;
@@ -114,15 +118,23 @@ function MapCursor({
     <g
       className={`map-cursor${enterable ? " is-enterable" : ""}`}
       style={{ transform: `translate(${at.x}px, ${at.y}px)`, "--f": floor } as CSSProperties}
+      onTransitionRun={event => {
+        if (event.target === event.currentTarget) event.currentTarget.classList.add("is-travelling");
+      }}
+      onTransitionEnd={event => event.currentTarget.classList.remove("is-travelling")}
+      onTransitionCancel={event => event.currentTarget.classList.remove("is-travelling")}
       aria-hidden="true"
     >
-      <g className="map-cursor-frame">
-        {corners.map(([sx, sy]) => (
-          <path key={`${sx}${sy}`} d={`M ${sx * d} ${sy * (d - arm)} V ${sy * d} H ${sx * (d - arm)}`} />
-        ))}
+      <Traveller hero={hero} />
+      <g transform="translate(0 -7)">
+        <g className="map-cursor-frame">
+          {corners.map(([sx, sy]) => (
+            <path key={`${sx}${sy}`} d={`M ${sx * d} ${sy * (d - arm)} V ${sy * d} H ${sx * (d - arm)}`} />
+          ))}
+        </g>
       </g>
       {/* the tag bobs by a CSS transform, so the attribute sits on a wrapper */}
-      <g transform={`translate(0 ${-r * 1.25 - 16})`}>
+      <g transform={`translate(0 ${-r - 32})`}>
         <g className="map-now">
           <rect x={-22} y={-9} width={44} height={17} />
           <text>{label}</text>
@@ -173,6 +185,7 @@ export function DungeonMap({
   onHover,
   onEnter,
   disabled,
+  hero = "chronos",
   act = 1,
   numActs = 2,
 }: {
@@ -184,6 +197,7 @@ export function DungeonMap({
   // set while the current room waits to be entered: clicking it enters
   onEnter?: () => void;
   disabled: boolean;
+  hero?: Character;
   act?: number;
   // the act whose boss is the last - its fight ends the run, no artifact
   numActs?: number;
@@ -236,7 +250,7 @@ export function DungeonMap({
   // Where the trails on are drawn from: the room you stand in once it is
   // entered - before that, the room the jump left, while it can be switched.
   const pickPending = current !== undefined && !current.visited;
-  const originId = pickPending
+  const originId = pickPending && currentFloor > 0
     ? allNodes.find((n) => n.visited && n.connections.includes(currentNodeId))?.id
     : currentNodeId;
 
@@ -278,23 +292,26 @@ export function DungeonMap({
   const branch = pointed && reachable.has(pointed) ? reachableFrom(nodes, pointed) : null;
   const offBranch = (id: string) => branch !== null && ahead.has(id) && !branch.has(id);
 
-  // the jump just made: a packet runs the trail from the room it left
-  const [jump, setJump] = useState<{ from: string; to: string; id: number } | null>(null);
-  const [lastCurrent, setLastCurrent] = useState(currentNodeId);
-  if (currentNodeId !== lastCurrent) {
-    setLastCurrent(currentNodeId);
-    if (nodes[lastCurrent]?.connections.includes(currentNodeId) || pickPending) {
-      const from = nodes[lastCurrent]?.connections.includes(currentNodeId) ? lastCurrent : originId;
-      if (from) setJump({ from, to: currentNodeId, id: (jump?.id ?? 0) + 1 });
-    }
-  }
-
   const preview = pointed && nodes[pointed] ? roomPreview(nodes[pointed], currentFloor, act, numActs) : null;
   const previewAt = pointed && nodes[pointed] ? pos(nodes[pointed]) : null;
 
   return (
     <div className={`dungeon-map${disabled ? " is-busy" : ""}`}>
-      <svg className="dungeon-map-svg" viewBox={`0 0 ${width} ${height}`} role="img" aria-label="Call stack map">
+      <div className="city-map">
+      <svg className="dungeon-map-svg" viewBox={`0 0 ${width} ${height}`} role="group" aria-label="Call stack map">
+        <MapScenery width={width} height={height} model={act > 1} />
+        {isHorizontal && act === 1 && Array.from(byFloor.values(), list => {
+          const lowest = list.reduce((a, b) => nodeIndex(a.id) > nodeIndex(b.id) ? a : b);
+          const { x, y } = pos(lowest);
+          const top = Math.min(...list.map(room => pos(room).y));
+          return (
+            <g key={lowest.id} pointerEvents="none">
+              <path d={`M${x - 8} ${top}V${y}M${x + 8} ${top}V${y}`} stroke="#100c28" strokeWidth="5" />
+              <path d={`M${x - 8} ${top}V${y}`} stroke="#504673" strokeWidth="2" />
+              <Tower x={x} y={y} height={height - y} />
+            </g>
+          );
+        })}
         {Array.from({ length: numFloors }, (_, floor) => {
           const at = floorPos(floor);
           const classes = ["map-era", floor === currentFloor && "is-now", floor < currentFloor && "is-past"]
@@ -338,28 +355,18 @@ export function DungeonMap({
             ]
               .filter(Boolean)
               .join(" ");
-            return <path key={`${node.id}->${targetId}`} d={trail(from, pos(target), isHorizontal)} className={classes} />;
+            const path = trail(from, pos(target), isHorizontal);
+            return (
+              <g key={node.id + "->" + targetId} pointerEvents="none">
+                <path d={path} className="city-bridge" />
+                <path d={path} className={classes} />
+                {isNext && <path d={path} className="city-data" />}
+              </g>
+            );
           });
         })}
-        {jump && nodes[jump.from] && nodes[jump.to] && (
-          <g key={jump.id} className="map-packet" aria-hidden="true">
-            <path id={`packet-${jump.id}`} d={trail(pos(nodes[jump.from]), pos(nodes[jump.to]), isHorizontal)} fill="none" />
-            <circle r="6">
-              <animateMotion dur="0.55s" fill="freeze" calcMode="spline" keySplines="0.4 0 0.2 1" keyTimes="0;1">
-                <mpath href={`#packet-${jump.id}`} />
-              </animateMotion>
-              <animate attributeName="opacity" values="1;1;0" keyTimes="0;0.8;1" dur="0.8s" fill="freeze" />
-            </circle>
-            <circle r="12" className="map-packet-glow">
-              <animateMotion dur="0.55s" fill="freeze" calcMode="spline" keySplines="0.4 0 0.2 1" keyTimes="0;1">
-                <mpath href={`#packet-${jump.id}`} />
-              </animateMotion>
-              <animate attributeName="opacity" values="0.6;0.6;0" keyTimes="0;0.8;1" dur="0.8s" fill="freeze" />
-            </circle>
-          </g>
-        )}
         {/* the picked trail on top of the ones it shares a stretch with */}
-        {pickPending && originId && current && (
+        {pickPending && originId && originId !== currentNodeId && current && (
           <path className="map-path is-picked" d={trail(pos(nodes[originId]), pos(current), isHorizontal)} />
         )}
 
@@ -400,8 +407,7 @@ export function DungeonMap({
               key={node.id}
               className={classes}
               transform={`translate(${x} ${y})`}
-              // stagger for the CSS: layers fade in one after another, and
-              // reachable rooms don't bob in lockstep
+              // Stagger the arrival of each layer.
               style={{ "--f": node.floor, "--i": nodeIndex(node.id) } as CSSProperties}
               role={isReachable || isEnterable ? "button" : undefined}
               tabIndex={interactive ? 0 : undefined}
@@ -417,7 +423,12 @@ export function DungeonMap({
                 if (interactive && isReachable) onHover?.(null);
               }}
               onFocus={() => {
+                if (ahead.has(node.id)) setPointed(node.id);
                 if (interactive && isReachable) onHover?.(node.id);
+              }}
+              onBlur={() => {
+                setPointed(null);
+                onHover?.(null);
               }}
               onClick={activate}
               onKeyDown={(e) => {
@@ -428,16 +439,14 @@ export function DungeonMap({
               }}
             >
               {/* the transform attribute places the node; CSS animates this inner group */}
-<g className="map-node-body">
-                {(isCurrent || isReachable) && <rect className="map-node-halo" x={-r - 6} y={-r - 6} width={2 * r + 12} height={2 * r + 12} />}
-                <Tile r={r} className="map-node-shape" />
-                <Tile r={r - 5} className="map-node-inner" />
-                <g transform={node.type === "boss" ? "scale(1.3)" : undefined}>
-                  {isVisited ? <path className="map-node-check" d="M -6 0 L -1.5 5 L 7 -6" /> : <NodeIcon type={node.type} />}
-                </g>
+              <g className="map-node-body">
+                <Station type={node.type} model={act > 1} current={isCurrent} visited={isVisited} />
+                {isReachable && !isCurrent && (
+                  <path className="city-choice" d="M-25 -18v-10h9M16 -28h9v10M25 6v10h-9M-16 16h-9V6" />
+                )}
                 {/* the harder fights pay an artifact: a gem on their corner */}
                 {!node.visited && (node.type === "elite" || (node.type === "boss" && act < numActs)) && (
-                  <g className="map-node-loot" transform={`translate(${r - 1} ${-r + 1})`}>
+                  <g className="map-node-loot" transform={`translate(${r + 3} ${-r - 10})`}>
                     <title>Drops an artifact</title>
                     <path d="M0 -5.5 L4.5 0 L0 5.5 L-4.5 0 Z" />
                   </g>
@@ -452,6 +461,7 @@ export function DungeonMap({
             jump made) instead of popping up on the other room. */}
         {current && (
           <MapCursor
+            hero={hero}
             at={pos(current)}
             r={current.type === "boss" ? BOSS_R : NODE_R}
             floor={current.floor}
@@ -463,7 +473,7 @@ export function DungeonMap({
       {preview && previewAt && (
         <div
           className={`map-preview type-${nodes[pointed as string].type}`}
-          style={{ left: `${(previewAt.x / width) * 100}%`, top: `${(previewAt.y / height) * 100}%` }}
+          style={{ left: `clamp(min(50%, 115px), ${(previewAt.x / width) * 100}%, max(50%, 100% - 115px))`, top: `${(previewAt.y / height) * 100}%` }}
           aria-hidden="true"
         >
           <b>{preview.title}</b>
@@ -473,6 +483,7 @@ export function DungeonMap({
         </div>
       )}
 
+      </div>
       <div className="map-legend">
         {(Object.keys(NODE_STYLE) as NodeType[]).map((type) => (
           <span key={type} className="legend-item">

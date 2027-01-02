@@ -177,8 +177,6 @@ const NAME_FLOOR = 8;
 // for the name is a line the effect text doesn't get
 const NAME_ONE_LINE_FLOOR = 9;
 const BODY_FLOOR = 11;
-// how far the effect text may shrink to keep a card's motif on it
-const ART_TEXT_SHARE = 0.88;
 
 // Steps `el`'s font size down from its stylesheet size until `overflows`
 // says it fits, or the floor is reached.
@@ -274,24 +272,24 @@ function useFitText(key: string) {
       if (!inner || compact) return;
       const style = getComputedStyle(text);
       const room = () => text.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
-      const overflows = () => inner.getBoundingClientRect().height > room() + 0.5;
-      // The motif (CardArt) gives way to the text, never the other way round:
-      // at 2x as long as the text keeps ART_TEXT_SHARE of its own size, then
-      // at 1x with the text down to its floor, and only where even that
-      // doesn't fit, not at all - the text is never cut off for it.
-      card.classList.remove("is-art-small", "is-artless");
+      // Measure in layout pixels, independently of tilt and hover zoom.
+      const overflows = () => inner.offsetHeight > room() + 1 || inner.scrollWidth > text.clientWidth;
+      // Spend the illustration space first, then reduce type on small cards.
+      card.classList.remove("is-art-medium", "is-art-small", "is-artless", "is-text-dense");
       text.style.fontSize = "";
-      const comfortable = Math.max(BODY_FLOOR, parseFloat(style.fontSize) * ART_TEXT_SHARE);
+      const comfortable = parseFloat(style.fontSize);
       for (const [step, floor] of [
         ["", comfortable],
+        ["is-art-medium", comfortable],
         ["is-art-small", BODY_FLOOR],
         ["is-artless", BODY_FLOOR],
       ] as const) {
-        card.classList.remove("is-art-small", "is-artless");
+        card.classList.remove("is-art-medium", "is-art-small", "is-artless");
         if (step) card.classList.add(step);
         shrinkToFit(text, overflows, floor);
         if (!overflows()) break;
       }
+      if (overflows() && !compact) card.classList.add("is-text-dense");
     };
     fit();
     const observer = new ResizeObserver(fit);
@@ -505,8 +503,7 @@ export function CardFace({
         </span>
       )}
       {card.rarity !== "starter" && <span className={`card-gem rarity-${card.rarity}`} />}
-      {/* a permanent is built like a chip - contacts down both sides - so it
-          reads apart from the one-time cards at a glance (see faces.css) */}
+      {/* Only permanent modules have a physical edge connector. */}
       {!onField && PERMANENT_CARD_TYPES.includes(card.type) && <span className="card-pins" aria-hidden="true" />}
       {/* the card's "art": its type glyph, large and faint behind the text */}
       {!onField && (

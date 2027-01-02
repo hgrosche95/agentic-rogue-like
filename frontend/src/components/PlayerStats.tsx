@@ -3,7 +3,7 @@ import type { PlayerState } from "../api";
 import { STORY_DIFFICULTY } from "../difficulty";
 import { layerLabel } from "../layers";
 import { useCountUp } from "../hooks/useCountUp";
-import { PLAYER_HIT_MS, useLagged } from "../hooks/useLagged";
+import { usePlayerHp } from "../hooks/useLagged";
 
 // The credits roll up to a new total instead of jumping there, and what came
 // in floats off the counter ("+17") - loot is the moment after a fight.
@@ -99,7 +99,7 @@ export function TopBar({
   children?: ReactNode;
 }) {
   // in a fight the enemy's hit lands a moment after the server's answer
-  const hp = useLagged(player.hp, PLAYER_HIT_MS);
+  const hp = usePlayerHp(player.hp);
   const hpPercent = Math.max(0, Math.min(100, (hp / player.max_hp) * 100));
   return (
     <header className="topbar">

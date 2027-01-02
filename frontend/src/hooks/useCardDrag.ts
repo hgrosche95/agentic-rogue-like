@@ -1,4 +1,5 @@
 import { useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { cardCopy } from "../cardCopy";
 
 // A press has to move this far before it counts as a drag - anything less
 // stays a click, so tap-to-select keeps working.
@@ -75,13 +76,13 @@ export function useCardDrag({
       if (!ghost) {
         if (Math.hypot(e.clientX - startX, e.clientY - startY) < DRAG_THRESHOLD_PX) return;
         const rect = card.getBoundingClientRect();
-        ghost = card.cloneNode(true) as HTMLElement;
+        ghost = cardCopy(card);
         ghost.classList.add("card-drag");
         Object.assign(ghost.style, {
-          left: `${rect.left}px`,
-          top: `${rect.top}px`,
-          width: `${rect.width}px`,
-          height: `${rect.height}px`,
+          left: `${rect.left + (rect.width - card.offsetWidth) / 2}px`,
+          top: `${rect.top + (rect.height - card.offsetHeight) / 2}px`,
+          width: `${card.offsetWidth}px`,
+          height: `${card.offsetHeight}px`,
         });
         document.body.appendChild(ghost);
         setDragging(handIndex);
@@ -105,10 +106,7 @@ export function useCardDrag({
       setHoverSlot(null);
       const slot = drop ? slotAt(e.clientX, e.clientY) : null;
       if (slot) {
-        // park the copy where it was let go, without the drag transform, so
-        // the flight into the slot starts right there
-        const rect = ghost.getBoundingClientRect();
-        Object.assign(ghost.style, { transform: "none", left: `${rect.left}px`, top: `${rect.top}px` });
+        // The flight reads the transformed centre before this copy goes away.
         onDrop(handIndex, Number(slot.dataset.slotIndex), slot, ghost);
       }
       ghost.remove();

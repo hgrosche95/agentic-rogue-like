@@ -1,0 +1,194 @@
+/* Full faces only. Field slots keep their compact readout. */
+.hand-card:has(> .card-art) {
+  --rim: color-mix(in srgb, var(--card) 65%, #aba4ec);
+  --foot: 16px;
+  --stock: #171331;
+  background: var(--stock);
+  border-radius: 6px;
+  isolation: isolate;
+}
+.hand-card:has(> .card-pins) {
+  --rim: #aaaeca;
+  --stock: #11142c;
+  --foot: 23px;
+  border-radius: 2px;
+}
+.hand-card:has(> .card-plus) { --rim: #ffe29a; }
+
+.hand-card > .card-art ~ .card-watermark,
+.hand-card > .card-art ~ .card-rarity,
+.hand-card:has(> .card-art) > .card-socket,
+.hand-card:has(> .card-art) > .card-header::before {
+  display: none;
+  width: 0;
+}
+.hand-card:has(> .card-art) > .card-header {
+  flex: none;
+  min-height: 0;
+  padding: 6px 6px 4px;
+  font: 700 15px/1.15 "Pixelify Sans", monospace;
+  text-align: center;
+  text-transform: uppercase;
+  letter-spacing: 0;
+  color: #fbf8ff;
+  background: color-mix(in srgb, var(--rim) 18%, var(--stock));
+  border-bottom: 2px solid var(--rim);
+  text-shadow: 1px 1px #07051a;
+}
+.hand-card:has(> .card-plus) > .card-header { padding-inline: 18px; }
+
+.hand-card > .card-art {
+  order: 1;
+  height: 36%;
+  margin: 3px 5px 0;
+  background: #1b1447 url("./pixel/cardLab.svg") center / 100% 100% no-repeat;
+  outline: 1px solid color-mix(in srgb, var(--rim) 65%, #07051a);
+  image-rendering: pixelated;
+}
+.hand-card.is-art-medium > .card-art { height: 27%; }
+.hand-card.is-art-small > .card-art { height: 24px; }
+.hand-card > .card-typeline {
+  order: 2;
+  flex: none;
+  align-self: center;
+  margin: 3px 0 0;
+  padding: 0 6px;
+  line-height: 1.15;
+  border-radius: 0;
+}
+.hand-card:has(> .card-readout) > .card-typeline:not(.is-instant):not(:has(svg)) {
+  display: none;
+}
+.hand-card > .card-readout {
+  order: 3;
+  flex: none;
+  margin: 3px 5px 0;
+  padding: 1px 2px;
+  gap: 3px;
+  justify-content: center;
+  border-radius: 0;
+  background: #0c0921;
+}
+.hand-card > .card-readout b { font: 700 18px/1 "Pixelify Sans", monospace; }
+.hand-card > .card-readout .card-unit { white-space: normal; line-height: 1; }
+.hand-card > .card-art ~ .card-body {
+  order: 4;
+  padding: 3px 8px var(--foot);
+  font: 600 14px/1.12 var(--font-body);
+  color: #f0edff;
+  justify-content: center;
+  text-align: center;
+  text-wrap: pretty;
+  overflow-wrap: anywhere;
+}
+/* On the narrowest hands the effect already states these values. */
+.hand-card.is-text-dense > .card-stat,
+.hand-card.is-text-dense > .card-typeline.is-instant { display: none; }
+.hand-card.is-text-dense > .card-art ~ .card-body {
+  line-height: 1.03;
+  padding-top: 1px;
+  padding-inline: 6px;
+}
+.hand-card > .card-art ~ .card-frame {
+  border: 2px solid var(--rim);
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 2px #07051a;
+}
+.hand-card > .card-art ~ .card-frame.is-rare { border-color: var(--gold); }
+.hand-card > .card-art ~ .card-gem {
+  right: auto;
+  left: calc(50% - 3px);
+  bottom: 6px;
+  z-index: 4;
+  width: 6px;
+  height: 6px;
+}
+.hand-card:has(> .card-art) > .card-tag {
+  right: 7px;
+  bottom: 3px;
+  border: 0;
+  background: #ffe29a;
+  color: #171331;
+  font-weight: bold;
+}
+.hand-card > .card-art ~ .card-tokens { bottom: 4px; }
+.hand-card > .card-art ~ .card-frame::after {
+  content: "";
+  position: absolute;
+  inset: auto 30% 6px;
+  width: auto;
+  height: 1px;
+  background: var(--rim);
+}
+.hand-card > .card-pins {
+  opacity: 1;
+  inset: 3px;
+  background: linear-gradient(#e0ad52,#e0ad52) left center / 2px 75% no-repeat,
+              linear-gradient(#e0ad52,#e0ad52) right center / 2px 75% no-repeat;
+}
+.hand-card > .card-pins::after {
+  content: "";
+  position: absolute;
+  inset: auto 3px 0;
+  height: 12px;
+  border-top: 3px solid #676686;
+  background: repeating-linear-gradient(90deg, #ffc75a 0 6px, #07051a 6px 9px);
+  box-shadow: inset 0 2px #fff3, inset 0 -3px #8e451966;
+  clip-path: polygon(0 0,100% 0,100% 100%,53% 100%,53% 47%,47% 47%,47% 100%,0 100%);
+}
+.hand-card > .card-pins ~ .card-frame::after { display: none; }
+.hand-card:has(> .card-pins) > .card-gem { bottom: 13px; }
+.hand-card:has(> .card-pins) > .card-tokens { bottom: 19px; }
+.hand-card:has(> .card-pins):has(.card-tokens) { --foot: 31px; }
+
+/* Restrict the moving highlight to the rim, leaving the rules fully opaque. */
+.hand-card > .card-foil {
+  z-index: 5;
+  padding: 4px;
+  mask: linear-gradient(white 0 0) content-box, linear-gradient(white 0 0);
+  mask-composite: exclude;
+  background-image: linear-gradient(112deg, transparent 39%, #ffe49790 47%, #fff 50%, #abedff85 53%, transparent 61%);
+  animation-duration: 4.8s;
+}
+.hand-card.is-tilted > .card-foil {
+  background-position: var(--glare-x) var(--glare-y);
+  transition: background-position 90ms linear;
+}
+
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .hand { perspective: 950px; }
+  .hand .hand-card {
+    rotate: var(--tilt, none);
+    transition-property: transform, box-shadow, border-color, opacity, translate, scale, rotate;
+    transition-duration: var(--card-return, 180ms), 130ms, 130ms, 100ms, 155ms, 155ms, 140ms;
+  }
+  .hand .hand-card:hover:not(:disabled, .is-dragged, .is-discarding) {
+    transition-duration: var(--card-hover, 120ms), 120ms, 120ms, 100ms, 140ms, 130ms, 65ms;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .line-socket.is-installed.is-landing { position: relative; }
+  .line-socket.is-installed.is-landing::after,
+  .field-slot.is-landing:has(.card-icon.is-module)::after {
+    content: "";
+    position: absolute;
+    inset: auto 8% 2px;
+    height: 5px;
+    z-index: 6;
+    pointer-events: none;
+    background: repeating-linear-gradient(90deg, #ffe29a 0 4px, transparent 4px 6px);
+    filter: drop-shadow(0 0 3px #ffae33);
+    animation: contact-pulse calc(2 * var(--landing-duration)) ease-out var(--landing-delay) both;
+  }
+  .line-socket.is-installed.is-landing::after { height: 2px; bottom: 0; }
+}
+@keyframes contact-pulse {
+  0%, 100% { opacity: 0; }
+  18%, 45% { opacity: 1; }
+}
+
+@media (max-width: 600px) {
+  .hand .hand-card > .card-art ~ .card-body { font-size: 12px; padding-inline: 6px; }
+  .hand .hand-card > .card-header { padding-block: 4px 2px; }
+}

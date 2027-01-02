@@ -46,8 +46,8 @@ export function CharacterPicker({
   const current = characters.find((c) => c.id === selected) ?? characters[0];
   return (
     <div className="setting-picker character-picker">
-      <p className="setting-picker-label">Choose who travels</p>
-      <div className="choice-buttons character-cards">
+      <p className="setting-picker-label">Choose a hacker</p>
+      <div className="choice-buttons character-cards" role="group" aria-label="Character">
         {characters.map((character) => (
           <button
             key={character.id}
@@ -57,14 +57,20 @@ export function CharacterPicker({
             onClick={() => onSelect(character.id)}
           >
             <CharacterPortrait hero={character.id} active={character.id === selected} />
-            <span className="character-card-name">{character.name}</span>
+            <span className="character-info">
+              <span className="character-card-name">{character.name}</span>
+              <span className="character-hp">{character.hp} HP</span>
+              <span className="character-trait">
+                {character.token_limit === null ? "Draw 3 at turn end" : "Draw on play"}
+              </span>
+            </span>
+            {character.id === selected && <span className="character-check" aria-hidden="true" />}
           </button>
         ))}
       </div>
       {current && (
-        <p className="character-blurb">
+        <p className="character-blurb" aria-live="polite">
           <span>{current.title}</span>
-          {/* one block, so the marked terms stay inline (direct spans are blocks here) */}
           <span>
             <RichText text={current.description} />
           </span>

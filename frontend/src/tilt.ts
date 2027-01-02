@@ -4,10 +4,9 @@
 // flair.css turns into the `rotate` property, which composes with the
 // transforms the deal, flip and pick animations run.
 //
-// Only offers are tilted, never the hand: hand cards are dragged, and a
-// card that leans away under the pointer is harder to grab.
+// In the hand, keep the angle shallow and release the tilt on press.
 
-const TILTABLE = ".reward-card, .deck-card, .artifact-card, .kit-option";
+const TILTABLE = ".reward-card, .deck-card, .artifact-card, .kit-option, .hand .hand-card:not(.is-dragged, .is-discarding, .is-played)";
 // how far a card leans at its edge (degrees)
 const MAX_TILT = 9;
 
@@ -21,7 +20,7 @@ function reset(el: HTMLElement) {
 }
 
 function onMove(event: PointerEvent) {
-  if (event.pointerType === "touch") return;
+  if (event.pointerType === "touch" || event.buttons) return;
   const target = event.target instanceof Element ? (event.target.closest(TILTABLE) as HTMLElement | null) : null;
   if (current && current !== target) reset(current);
   current = target;
@@ -33,7 +32,8 @@ function onMove(event: PointerEvent) {
   const dy = Math.max(-1, Math.min(1, ((event.clientY - box.top) / box.height) * 2 - 1));
   const amount = Math.min(1, Math.hypot(dx, dy));
   // the axis is perpendicular to the pointer's offset, so the near edge dips
-  target.style.setProperty("--tilt", `${(-dy).toFixed(3)} ${dx.toFixed(3)} 0 ${(amount * MAX_TILT).toFixed(2)}deg`);
+  const limit = target.hasAttribute("data-hand-index") ? 4 : MAX_TILT;
+  target.style.setProperty("--tilt", `${(-dy).toFixed(3)} ${dx.toFixed(3)} 0 ${(amount * limit).toFixed(2)}deg`);
   target.style.setProperty("--glare-x", `${((dx + 1) * 50).toFixed(1)}%`);
   target.style.setProperty("--glare-y", `${((dy + 1) * 50).toFixed(1)}%`);
   target.classList.add("is-tilted");
@@ -47,5 +47,12 @@ export function enableCardTilt() {
     onMove(event);
   };
   document.addEventListener("pointermove", handler, { passive: true });
-  document.addEventListener("pointerleave", () => current && reset(current));
+  const release = () => {
+    if (current) reset(current);
+    current = null;
+  };
+  document.addEventListener("pointerleave", release);
+  document.addEventListener("pointerdown", release, true);
+  window.addEventListener("blur", release);
+  reduced?.addEventListener("change", release);
 }

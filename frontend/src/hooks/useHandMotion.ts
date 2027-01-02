@@ -1,3 +1,5 @@
+import { TIMINGS } from "../animationTimings";
+import { tempoMs } from "../tempo";
 import { useLayoutEffect, useRef, useState, type RefObject } from "react";
 import type { HandCardView } from "../api";
 
@@ -44,9 +46,6 @@ export function useStableHandKeys(hand: HandCardView[]): string[] {
   return updated.keys;
 }
 
-const SLIDE_MS = 320;
-const DEAL_MS = 460;
-const DEAL_STAGGER_MS = 70;
 const EASE_OUT = "cubic-bezier(0.22, 1, 0.36, 1)";
 
 // FLIP for the hand: after every re-layout (a card played or discarded,
@@ -80,30 +79,34 @@ export function useHandFlip(container: RefObject<HTMLElement | null>, layout: st
         const dy = was.y - at.y;
         if (dx === 0 && dy === 0) return;
         card.animate([{ translate: `${dx}px ${dy}px` }, { translate: "0 0" }], {
-          duration: SLIDE_MS,
+          duration: tempoMs(TIMINGS.card.slide),
           easing: EASE_OUT,
           composite: "add",
         });
       } else {
         const box = card.getBoundingClientRect();
-        const from = source
-          ? `${source.left + source.width / 2 - (box.left + box.width / 2)}px ${source.top + source.height / 2 - (box.top + box.height / 2)}px`
-          : "-160px 40px";
-        const delay = dealt++ * DEAL_STAGGER_MS;
+        const dx = source ? source.left + source.width / 2 - (box.left + box.width / 2) : -160;
+        const dy = source ? source.top + source.height / 2 - (box.top + box.height / 2) : 40;
+        // The hand pivots around its bottom edge. Compensate for the scale
+        // so the first frame is centred on the deck even on tall screens.
+        const pivot = parseFloat(getComputedStyle(card).transformOrigin.split(" ")[1]) || 0;
+        const startY = dy - (pivot - card.offsetHeight / 2) * 0.6;
+        const delay = tempoMs(dealt++ * TIMINGS.card.stagger);
         card.animate(
           [
-            { translate: from, opacity: 0.6, scale: "0.4" },
-            { translate: "0 0", opacity: 1, scale: "1" },
+            { translate: `${dx}px ${startY}px`, opacity: 0.65, scale: "0.4", rotate: "-9deg" },
+            { translate: `${dx * 0.34}px ${dy * 0.34 - 24}px`, opacity: 1, scale: "0.88", rotate: "-3deg", offset: 0.54 },
+            { translate: "0 0", opacity: 1, scale: "1", rotate: "0deg" },
           ],
-          { duration: DEAL_MS, delay, easing: EASE_OUT, fill: "backwards" },
+          { duration: tempoMs(TIMINGS.card.deal), delay, easing: "cubic-bezier(.25,.36,.33,1)", fill: "backwards" },
         );
         // dealt face down: a card back over it turns away as it lands
         const back = document.createElement("span");
         back.className = "card-dealt-back";
         back.setAttribute("aria-hidden", "true");
         card.appendChild(back);
-        const turn = back.animate([{ opacity: 1 }, { opacity: 1, offset: 0.55 }, { opacity: 0 }], {
-          duration: DEAL_MS,
+        const turn = back.animate([{ opacity: 1 }, { opacity: 1, offset: 0.32 }, { opacity: 0, offset: 0.82 }, { opacity: 0 }], {
+          duration: tempoMs(TIMINGS.card.deal),
           delay,
           easing: "linear",
           fill: "both",
